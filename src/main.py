@@ -1,5 +1,70 @@
+import os
+import sys
+import logging
+from dotenv import load_dotenv
+from providers.gitlab import GitLabProvider
+from notifiers.slack import SlackNotifier
+
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+)
+logger = logging.getLogger("git-nudge")
+
+
+def validate_config():
+    """Checks if all required environment variables are set."""
+    required_vars = ["GITLAB_TOKEN", "GITLAB_PROJECT_ID", "SLACK_WEBHOOK_URL"]
+    missing = [var for var in required_vars if not os.getenv(var)]
+    if missing:
+        logger.error(f"Missing required environment variables: {', '.join(missing)}")
+        sys.exit(1)
+
+
 def main():
-    print("Hello, World!")
+    load_dotenv()
+    validate_config()
+
+    token = os.getenv("GITLAB_TOKEN")
+    project_id = os.getenv("GITLAB_PROJECT_ID")
+
+    try:
+        stale_threshold = int(os.getenv("STALE_THRESHOLD_DAYS", "2"))
+        requests_display_limit = int(os.getenv("REQUESTS_DISPLAY_LIMIT", "5"))
+    except ValueError as e:
+        logger.error(f"Invalid numeric configuration: {e}")
+        sys.exit(1)
+
+    api_url = os.getenv("GITLAB_API_URL", "https://gitlab.com/api/v4")
+
+    logger.info(
+        f"Starting GitNudge for project {project_id} (threshold: {stale_threshold} days)"
+    )
+
+    try:
+        provider = GitLabProvider(
+            token=token,
+            api_url=api_url,
+            project_id=project_id,
+            stale_threshold=stale_threshold,
+        )
+
+        logger.info("Fetching stale Merge Requests from GitLab...")
+        results = provider.get_stale_requests()
+        logger.info(f"Found {len(results)} stale requests.")
+
+        if not results:
+            logger.info("No stale MRs found. Nothing to notify.")
+            return
+
+        logger.info("Sending notifications to Slack...")
+        notifier = SlackNotifier(webhook_url=os.getenv("SLACK_WEBHOOK_URL"))
+        notifier.send_notifications(stale_threshold, requests_display_limit, results)
+
+        logger.info("GitNudge process completed successfully.")
+
+    except Exception as e:
+        logger.error(f"An unexpected error occurred: {e}", exc_info=True)
+        sys.exit(1)
 
 
 if __name__ == "__main__":

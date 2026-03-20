@@ -19,8 +19,9 @@ repos:
     rev: v1.14.1
     hooks:
       - id: mypy
-
-  - repo: https://github.com/hadolint/hadolint
-    rev: v2.14.0
-    hooks:
-      - id: hadolint
+        additional_dependencies:
+          - types-requests
+          - requests
+          - python-dotenv
+          - pytest
+          - pytest-mock
