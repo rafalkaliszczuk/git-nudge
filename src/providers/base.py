@@ -10,10 +10,11 @@ class BaseProvider(ABC):
         self.api_url = api_url
         self.project_id = project_id
         self.stale_threshold = stale_threshold
-    
+
     @abstractmethod
     def get_stale_requests(self) -> List["StaleRequest"]:
         pass
+
 
 @dataclass
 class StaleRequest:

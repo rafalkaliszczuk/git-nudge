@@ -72,7 +72,7 @@ stages:
 
 stale-mr-nudge:
   stage: notify
-  image: 
+  image:
     name: rkali77/git-nudge:latest
     entrypoint: [""]
   script:
