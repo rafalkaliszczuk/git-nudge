@@ -23,6 +23,12 @@ share/python-wheels/
 *.egg
 MANIFEST
 
+# Test coverage
+.coverage
+coverage.xml
+htmlcov/
+.pytest_cache/
+
 # UV
 uv.lock
 
