@@ -1,7 +1,7 @@
 import datetime
 import requests
-from src.notifiers.slack import SlackNotifier
-from src.providers.base import StaleRequest
+from git_nudge.notifiers.slack import SlackNotifier
+from git_nudge.providers.base import StaleRequest
 
 
 def test_prepare_blocks_with_single_request():
@@ -60,7 +60,7 @@ def test_send_notifications_handles_error(mocker):
     mock_response.raise_for_status.side_effect = requests.exceptions.HTTPError(
         "Forbidden"
     )
-    mocker.patch("src.notifiers.slack.requests.post", return_value=mock_response)
+    mocker.patch("git_nudge.notifiers.slack.requests.post", return_value=mock_response)
 
     notifier = SlackNotifier("http://test")
     req = StaleRequest("T", "U", datetime.datetime.now(), "A", [])
@@ -70,7 +70,7 @@ def test_send_notifications_handles_error(mocker):
 
 
 def test_send_notifications_skips_if_empty(mocker):
-    mock_post = mocker.patch("src.notifiers.slack.requests.post")
+    mock_post = mocker.patch("git_nudge.notifiers.slack.requests.post")
 
     notifier = SlackNotifier("http://test")
     notifier.send_notifications(2, 5, [])

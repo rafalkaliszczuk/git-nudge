@@ -1,6 +1,6 @@
 from abc import ABC, abstractmethod
 from typing import List
-from providers.base import StaleRequest
+from git_nudge.providers.base import StaleRequest
 
 
 class BaseNotifier(ABC):

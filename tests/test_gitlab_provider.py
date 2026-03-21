@@ -1,5 +1,5 @@
 import datetime
-from src.providers.gitlab import GitLabProvider
+from git_nudge.providers.gitlab import GitLabProvider
 
 
 def test_get_stale_requests_filters_correctly(mocker):
@@ -33,7 +33,8 @@ def test_get_stale_requests_filters_correctly(mocker):
     mock_resp_2.json.return_value = []  # Empty list to break the while loop
 
     mocker.patch(
-        "src.providers.gitlab.requests.get", side_effect=[mock_resp_1, mock_resp_2]
+        "git_nudge.providers.gitlab.requests.get",
+        side_effect=[mock_resp_1, mock_resp_2],
     )
 
     provider = GitLabProvider(
@@ -54,7 +55,7 @@ def test_get_stale_requests_handles_error(mocker):
     mock_response.status_code = 404
     mock_response.text = "Not Found"
 
-    mocker.patch("src.providers.gitlab.requests.get", return_value=mock_response)
+    mocker.patch("git_nudge.providers.gitlab.requests.get", return_value=mock_response)
 
     provider = GitLabProvider("token", "url", "id", 5)
     results = provider.get_stale_requests()
@@ -85,7 +86,9 @@ def test_get_stale_requests_pagination(mocker):
     resp3 = mocker.Mock(status_code=200)
     resp3.json.return_value = []
 
-    mocker.patch("src.providers.gitlab.requests.get", side_effect=[resp1, resp2, resp3])
+    mocker.patch(
+        "git_nudge.providers.gitlab.requests.get", side_effect=[resp1, resp2, resp3]
+    )
 
     provider = GitLabProvider("token", "url", "id", 5)
     results = provider.get_stale_requests()
