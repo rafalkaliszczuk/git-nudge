@@ -92,28 +92,6 @@ stale-mr-nudge:
 
 For more details, see the official [GitLab Pipeline Schedules documentation](https://docs.gitlab.com/ee/ci/pipelines/schedules.html).
 
-### GitHub Actions
-Create `.github/workflows/git-nudge.yml`:
-
-```yaml
-name: Daily Git Nudge
-on:
-  schedule:
-    - cron: '0 9 * * 1-5'
-  workflow_dispatch:
-
-jobs:
-  nudge:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Run git-nudge
-        uses: docker://rkali77/git-nudge:latest
-        env:
-          GITLAB_TOKEN: ${{ secrets.GITLAB_TOKEN }}
-          GITLAB_PROJECT_ID: ${{ secrets.GITLAB_PROJECT_ID }}
-          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
-```
-
 ---
 
 ## 🧪 Development & Testing
