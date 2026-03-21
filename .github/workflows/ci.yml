@@ -30,7 +30,7 @@ jobs:
       - name: Lint with basic check
         run: |
           # Proste sprawdzenie czy pliki są poprawne składniowo
-          python -m py_compile src/**/*.py
+          python-m py_compile git_nudge/**/*.py
 
   build-and-push:
     needs: test

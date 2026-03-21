@@ -25,4 +25,4 @@ dev = [
 ]
 
 [project.scripts]
-git-nudge = "src.main:main"
+git-nudge = "git_nudge.main:main"

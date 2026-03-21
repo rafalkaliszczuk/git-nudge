@@ -1,8 +1,8 @@
 import requests
 import logging
 from typing import List, Dict, Any
-from providers.base import StaleRequest
-from notifiers.base import BaseNotifier
+from git_nudge.providers.base import StaleRequest
+from git_nudge.notifiers.base import BaseNotifier
 from datetime import datetime, timedelta
 
 logger = logging.getLogger(__name__)

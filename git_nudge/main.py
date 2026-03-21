@@ -2,8 +2,8 @@ import os
 import sys
 import logging
 from dotenv import load_dotenv
-from providers.gitlab import GitLabProvider
-from notifiers.slack import SlackNotifier
+from git_nudge.providers.gitlab import GitLabProvider
+from git_nudge.notifiers.slack import SlackNotifier
 
 logging.basicConfig(
     level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"

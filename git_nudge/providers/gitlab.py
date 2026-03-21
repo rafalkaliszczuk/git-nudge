@@ -1,4 +1,4 @@
-from providers.base import BaseProvider, StaleRequest
+from git_nudge.providers.base import BaseProvider, StaleRequest
 from typing import List, Dict, Any
 import datetime
 import requests
