@@ -108,6 +108,106 @@ requests.post = forbidden("HTTP")
     assert "HTTP_CALLED" not in result.stderr
 
 
+@pytest.mark.parametrize(
+    ("settings", "expected"),
+    [
+        ({}, "SETTINGS:2:5"),
+        ({"STALE_THRESHOLD_DAYS": "0", "REQUESTS_DISPLAY_LIMIT": "1"}, "SETTINGS:0:1"),
+        ({"STALE_THRESHOLD_DAYS": "1", "REQUESTS_DISPLAY_LIMIT": "3"}, "SETTINGS:1:3"),
+    ],
+)
+def test_installed_command_uses_numeric_environment_settings(
+    tmp_path, settings, expected
+):
+    result = _run_cli(
+        tmp_path,
+        [],
+        """
+import datetime
+import git_nudge.main as app
+from git_nudge.providers.base import StaleRequest
+
+class Provider:
+    def __init__(self, token, api_url, project_id, stale_threshold):
+        pass
+
+    def get_stale_requests(self, scan_cutoff=None):
+        return [StaleRequest(
+            "Synthetic request",
+            "https://gitlab.invalid/project/-/merge_requests/1",
+            datetime.datetime.now(datetime.UTC),
+            "synthetic-author",
+            [],
+        )]
+
+class Notifier:
+    def __init__(self, webhook_url):
+        pass
+
+    def send_notifications(self, stale_threshold, requests_display_limit, requests, scan_cutoff):
+        print(f"SETTINGS:{stale_threshold}:{requests_display_limit}")
+
+app.GitLabProvider = Provider
+app.SlackNotifier = Notifier
+""",
+        credentials={
+            "GITLAB_TOKEN": "synthetic-token",
+            "GITLAB_PROJECT_ID": "123",
+            "SLACK_WEBHOOK_URL": "https://hooks.slack.invalid/synthetic",
+            **settings,
+        },
+    )
+
+    assert result.returncode == 0
+    assert expected in result.stdout
+
+
+@pytest.mark.parametrize(
+    ("setting", "value"),
+    [
+        ("GITLAB_TOKEN", " \t"),
+        ("GITLAB_PROJECT_ID", " \t"),
+        ("SLACK_WEBHOOK_URL", " \t"),
+        ("STALE_THRESHOLD_DAYS", ""),
+        ("STALE_THRESHOLD_DAYS", "SYNTHETIC_INVALID_VALUE"),
+        ("STALE_THRESHOLD_DAYS", "-1"),
+        ("REQUESTS_DISPLAY_LIMIT", ""),
+        ("REQUESTS_DISPLAY_LIMIT", "SYNTHETIC_INVALID_VALUE"),
+        ("REQUESTS_DISPLAY_LIMIT", "0"),
+    ],
+)
+def test_installed_command_rejects_invalid_settings_before_http(
+    tmp_path, setting, value
+):
+    result = _run_cli(
+        tmp_path,
+        [],
+        """
+import sys
+import requests
+
+def forbidden(*args, **kwargs):
+    print("HTTP_CALLED", file=sys.stderr)
+    raise RuntimeError("network call must not happen for invalid settings")
+
+requests.get = forbidden
+requests.post = forbidden
+""",
+        credentials={
+            "GITLAB_TOKEN": "synthetic-token",
+            "GITLAB_PROJECT_ID": "123",
+            "SLACK_WEBHOOK_URL": "https://hooks.slack.invalid/synthetic",
+            setting: value,
+        },
+    )
+
+    output = result.stdout + result.stderr
+    assert result.returncode == 1
+    assert setting in output
+    assert "HTTP_CALLED" not in output
+    assert not value or repr(value) not in output
+
+
 def test_no_arguments_keep_the_scheduled_environment_invocation(tmp_path):
     result = _run_cli(
         tmp_path,
