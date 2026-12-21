@@ -8,6 +8,10 @@ from datetime import datetime, timedelta
 logger = logging.getLogger(__name__)
 
 
+class SlackDeliveryError(Exception):
+    """A Slack delivery failure with diagnostics safe to log."""
+
+
 class SlackNotifier(BaseNotifier):
     def __init__(self, webhook_url: str):
         self.webhook_url = webhook_url
@@ -19,7 +23,7 @@ class SlackNotifier(BaseNotifier):
         stale_threshold: int,
         requests_display_limit: int,
         stale_requests: List[StaleRequest],
-    ):
+    ) -> None:
         if not stale_requests:
             logger.info("No stale MRs found. Skipping.")
             return
@@ -34,10 +38,21 @@ class SlackNotifier(BaseNotifier):
                 json={"blocks": blocks},
                 timeout=self.request_timeout,
             )
-            response.raise_for_status()
-            logger.info("Slack notification sent successfully.")
-        except requests.exceptions.RequestException as e:
-            logger.error(f"Failed to send Slack message: {e}")
+        except requests.exceptions.Timeout:
+            raise SlackDeliveryError(
+                "Slack delivery outcome unknown (request timed out)."
+            ) from None
+        except requests.exceptions.RequestException:
+            raise SlackDeliveryError(
+                "Slack delivery failed (transport error)."
+            ) from None
+
+        if not 200 <= response.status_code < 300:
+            raise SlackDeliveryError(
+                f"Slack delivery failed (HTTP status {response.status_code})."
+            )
+
+        logger.info("Slack notification sent successfully.")
 
     def _prepare_blocks(
         self,
