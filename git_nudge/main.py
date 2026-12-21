@@ -5,7 +5,7 @@ import sys
 import logging
 from dotenv import load_dotenv
 from git_nudge.providers.gitlab import GitLabProvider, GitLabScanError
-from git_nudge.notifiers.slack import SlackNotifier
+from git_nudge.notifiers.slack import SlackDeliveryError, SlackNotifier
 
 logging.basicConfig(
     level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
@@ -82,6 +82,9 @@ def main():
 
         logger.info("GitNudge process completed successfully.")
 
+    except SlackDeliveryError as e:
+        logger.error("%s", e)
+        sys.exit(1)
     except Exception as e:
         logger.error(f"An unexpected error occurred: {e}", exc_info=True)
         sys.exit(1)

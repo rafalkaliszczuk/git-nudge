@@ -1,5 +1,8 @@
 import pytest
 import os
+import subprocess
+import sys
+from pathlib import Path
 from git_nudge.main import validate_config
 
 
@@ -24,3 +27,89 @@ def test_validate_config_passes_on_full_env(mocker):
     )
 
     validate_config()
+
+
+@pytest.mark.parametrize(
+    ("failure_mode", "status_code", "expected_exit_code", "expected_detail"),
+    [
+        ("rejection", 403, 1, "HTTP status 403"),
+        ("timeout", 200, 1, "outcome unknown"),
+        ("transport", 200, 1, "transport error"),
+        ("success", 200, 0, "completed successfully"),
+    ],
+)
+def test_main_reports_slack_delivery_without_leaking_diagnostics(
+    failure_mode, status_code, expected_exit_code, expected_detail
+):
+    webhook_url = "https://hooks.slack.invalid/SYNTHETIC_URL_SECRET"
+    response_secret = "SYNTHETIC_RESPONSE_SECRET"
+    exception_secret = "SYNTHETIC_EXCEPTION_SECRET"
+    script = r"""
+import datetime
+import os
+import requests
+from unittest.mock import patch
+from git_nudge import main
+from git_nudge.providers.base import StaleRequest
+
+class Provider:
+    def __init__(self, **kwargs):
+        pass
+
+    def get_stale_requests(self):
+        return [StaleRequest("Example", "https://gitlab.invalid/project/-/merge_requests/1", datetime.datetime(2026, 1, 1), "bot", [])]
+
+class Response:
+    status_code = int(os.environ["HTTP_STATUS"])
+    url = os.environ["SLACK_WEBHOOK_URL"]
+    text = os.environ["RESPONSE_SECRET"]
+
+    def raise_for_status(self):
+        raise requests.HTTPError(f"403 for {self.url}: {self.text}", response=self)
+
+calls = []
+def fake_post(url, **kwargs):
+    calls.append(url)
+    if len(calls) > 1:
+        raise RuntimeError("Slack POST retried")
+    if os.environ["FAILURE_MODE"] == "timeout":
+        raise requests.Timeout(f"{url} {os.environ['RESPONSE_SECRET']} {os.environ['EXCEPTION_SECRET']}")
+    if os.environ["FAILURE_MODE"] == "transport":
+        raise requests.ConnectionError(f"{url} {os.environ['RESPONSE_SECRET']} {os.environ['EXCEPTION_SECRET']}")
+    return Response()
+
+with patch.object(main, "load_dotenv"), patch.object(main, "GitLabProvider", Provider), patch("git_nudge.notifiers.slack.requests.post", fake_post):
+    main.main()
+"""
+    project_dir = Path(__file__).resolve().parents[1]
+    process_env = {
+        "PATH": os.environ.get("PATH", ""),
+        "PYTHONNOUSERSITE": "1",
+        "GITLAB_TOKEN": "SYNTHETIC_GITLAB_TOKEN",
+        "GITLAB_PROJECT_ID": "123",
+        "SLACK_WEBHOOK_URL": webhook_url,
+        "RESPONSE_SECRET": response_secret,
+        "EXCEPTION_SECRET": exception_secret,
+        "FAILURE_MODE": failure_mode,
+        "HTTP_STATUS": str(status_code),
+    }
+
+    result = subprocess.run(
+        [sys.executable, "-c", script],
+        cwd=project_dir,
+        env=process_env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    output = result.stdout + result.stderr
+    assert result.returncode == expected_exit_code
+    assert "Slack" in output
+    assert expected_detail in output
+    if expected_exit_code:
+        assert "completed successfully" not in output
+    assert "Traceback" not in output
+    assert webhook_url not in output
+    assert response_secret not in output
+    assert exception_secret not in output

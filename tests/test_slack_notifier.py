@@ -1,6 +1,8 @@
 import datetime
 import requests
+import pytest
 from git_nudge.notifiers.slack import SlackNotifier
+from git_nudge.notifiers.slack import SlackDeliveryError
 from git_nudge.providers.base import StaleRequest
 
 
@@ -55,18 +57,67 @@ def test_prepare_blocks_escapes_special_characters():
     assert "Title &lt;with&gt; &amp; characters" in str(blocks)
 
 
-def test_send_notifications_handles_error(mocker):
-    mock_response = mocker.Mock()
-    mock_response.raise_for_status.side_effect = requests.exceptions.HTTPError(
-        "Forbidden"
+@pytest.mark.parametrize("status_code", [400, 403, 429, 500])
+def test_send_notifications_raises_safe_error_for_http_rejection(mocker, status_code):
+    mock_response = mocker.Mock(status_code=status_code)
+    mock_post = mocker.patch(
+        "git_nudge.notifiers.slack.requests.post", return_value=mock_response
     )
-    mocker.patch("git_nudge.notifiers.slack.requests.post", return_value=mock_response)
 
     notifier = SlackNotifier("http://test")
     req = StaleRequest("T", "U", datetime.datetime.now(), "A", [])
 
-    # This should not raise an exception (it should be caught inside the class)
+    with pytest.raises(SlackDeliveryError, match=f"HTTP status {status_code}"):
+        notifier.send_notifications(2, 5, [req])
+
+    mock_post.assert_called_once()
+
+
+def test_send_notifications_reports_timeout_as_unknown_without_retry(mocker):
+    mock_post = mocker.patch(
+        "git_nudge.notifiers.slack.requests.post",
+        side_effect=requests.exceptions.Timeout(
+            "timed out for https://hooks.slack.invalid/URL_SECRET RESPONSE_SECRET"
+        ),
+    )
+    notifier = SlackNotifier("https://hooks.slack.invalid/URL_SECRET")
+    req = StaleRequest("T", "U", datetime.datetime.now(), "A", [])
+
+    with pytest.raises(SlackDeliveryError) as exc_info:
+        notifier.send_notifications(2, 5, [req])
+
+    assert str(exc_info.value) == "Slack delivery outcome unknown (request timed out)."
+    mock_post.assert_called_once()
+
+
+def test_send_notifications_redacts_transport_exception_without_retry(mocker):
+    mock_post = mocker.patch(
+        "git_nudge.notifiers.slack.requests.post",
+        side_effect=requests.exceptions.ConnectionError(
+            "connection failed for https://hooks.slack.invalid/URL_SECRET RESPONSE_SECRET EXCEPTION_SECRET"
+        ),
+    )
+    notifier = SlackNotifier("https://hooks.slack.invalid/URL_SECRET")
+    req = StaleRequest("T", "U", datetime.datetime.now(), "A", [])
+
+    with pytest.raises(SlackDeliveryError) as exc_info:
+        notifier.send_notifications(2, 5, [req])
+
+    assert str(exc_info.value) == "Slack delivery failed (transport error)."
+    mock_post.assert_called_once()
+
+
+def test_send_notifications_accepts_confirmed_delivery(mocker):
+    mock_response = mocker.Mock(status_code=200)
+    mock_post = mocker.patch(
+        "git_nudge.notifiers.slack.requests.post", return_value=mock_response
+    )
+    notifier = SlackNotifier("https://hooks.slack.invalid/SYNTHETIC_SECRET")
+    req = StaleRequest("T", "U", datetime.datetime.now(), "A", [])
+
     notifier.send_notifications(2, 5, [req])
+
+    mock_post.assert_called_once()
 
 
 def test_send_notifications_skips_if_empty(mocker):
