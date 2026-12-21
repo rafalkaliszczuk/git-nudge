@@ -1,3 +1,5 @@
+import argparse
+from importlib.metadata import version
 import os
 import sys
 import logging
@@ -11,6 +13,18 @@ logging.basicConfig(
 logger = logging.getLogger("git-nudge")
 
 
+def _build_parser():
+    parser = argparse.ArgumentParser(
+        description="Notify your team about stale GitLab merge requests."
+    )
+    parser.add_argument(
+        "--version",
+        action="version",
+        version=f"%(prog)s {version('git-nudge')}",
+    )
+    return parser
+
+
 def validate_config():
     """Checks if all required environment variables are set."""
     required_vars = ["GITLAB_TOKEN", "GITLAB_PROJECT_ID", "SLACK_WEBHOOK_URL"]
@@ -21,6 +35,8 @@ def validate_config():
 
 
 def main():
+    _build_parser().parse_args()
+
     load_dotenv()
     validate_config()
 
