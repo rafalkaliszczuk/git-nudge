@@ -1,6 +1,10 @@
+import datetime
 import sys
 
+import pytest
+
 from git_nudge.main import main
+from git_nudge.providers.gitlab import GitLabProvider
 
 
 def _merge_request(number):
@@ -66,3 +70,40 @@ def test_101_item_gitlab_scan_completes_and_posts_once(mocker, monkeypatch):
     assert [request.title for request in sent_requests] == [
         f"MR {number}" for number in range(1, 102)
     ]
+
+
+@pytest.mark.parametrize(
+    ("threshold", "expected_count"),
+    [(0, 4), (1, 2), (2, 1)],
+)
+def test_stale_threshold_includes_the_expected_open_requests(
+    mocker, threshold, expected_count
+):
+    cutoff = datetime.datetime(2026, 3, 10, 12, 0, tzinfo=datetime.UTC)
+    update_times = [
+        cutoff + datetime.timedelta(minutes=1),
+        cutoff - datetime.timedelta(hours=12),
+        cutoff - datetime.timedelta(days=1),
+        cutoff - datetime.timedelta(days=2),
+    ]
+    payload = []
+    for number, updated_at in enumerate(update_times, start=1):
+        merge_request = _merge_request(number)
+        merge_request["updated_at"] = updated_at.isoformat()
+        payload.append(merge_request)
+
+    get = mocker.patch(
+        "git_nudge.providers.gitlab.requests.get",
+        side_effect=[_response(mocker, payload), _response(mocker, [])],
+    )
+    provider = GitLabProvider(
+        token="synthetic-token",
+        api_url="https://gitlab.invalid/api/v4",
+        project_id="42",
+        stale_threshold=threshold,
+    )
+
+    results = provider.get_stale_requests(cutoff)
+
+    assert len(results) == expected_count
+    assert get.call_args_list[0].kwargs["params"]["state"] == "opened"

@@ -109,3 +109,16 @@ def test_prepare_blocks_uses_scan_cutoff_in_gitlab_list_link():
     overflow_text = str(blocks)
     assert "updated_before=2026-03-08" in overflow_text
     assert "Browse open MRs updated before 2026-03-08 in GitLab" in overflow_text
+
+
+def test_prepare_blocks_for_zero_threshold_links_to_all_open_merge_requests():
+    notifier = SlackNotifier("https://hooks.slack.com/services/test")
+    scan_cutoff = datetime.datetime(2026, 3, 10, 12, 0, tzinfo=datetime.UTC)
+
+    blocks = notifier._prepare_blocks(0, 1, make_requests(2), scan_cutoff)
+
+    message = str(blocks)
+    assert "found 2 open requests" in message
+    assert "?state=opened" in message
+    assert "updated_before=" not in message
+    assert "Browse all open MRs in GitLab" in message

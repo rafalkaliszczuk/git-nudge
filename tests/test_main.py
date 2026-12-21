@@ -28,7 +28,62 @@ def test_validate_config_passes_on_full_env(mocker):
         clear=True,
     )
 
-    validate_config()
+    assert validate_config() == (2, 5)
+
+
+@pytest.mark.parametrize(
+    ("setting", "value"),
+    [
+        ("STALE_THRESHOLD_DAYS", ""),
+        ("STALE_THRESHOLD_DAYS", "SYNTHETIC_INVALID_VALUE"),
+        ("STALE_THRESHOLD_DAYS", "-1"),
+        ("REQUESTS_DISPLAY_LIMIT", ""),
+        ("REQUESTS_DISPLAY_LIMIT", "SYNTHETIC_INVALID_VALUE"),
+        ("REQUESTS_DISPLAY_LIMIT", "0"),
+    ],
+)
+def test_validate_config_rejects_invalid_numeric_settings_without_echoing_value(
+    mocker, caplog, setting, value
+):
+    mocker.patch.dict(
+        os.environ,
+        {
+            "GITLAB_TOKEN": "synthetic-token",
+            "GITLAB_PROJECT_ID": "123",
+            "SLACK_WEBHOOK_URL": "https://hooks.slack.invalid/synthetic",
+            setting: value,
+        },
+        clear=True,
+    )
+
+    with pytest.raises(SystemExit) as excinfo:
+        validate_config()
+
+    assert excinfo.value.code == 1
+    assert setting in caplog.text
+    assert not value or repr(value) not in caplog.text
+
+
+@pytest.mark.parametrize(
+    "setting", ["GITLAB_TOKEN", "GITLAB_PROJECT_ID", "SLACK_WEBHOOK_URL"]
+)
+def test_validate_config_rejects_blank_required_settings(mocker, caplog, setting):
+    mocker.patch.dict(
+        os.environ,
+        {
+            "GITLAB_TOKEN": "synthetic-token",
+            "GITLAB_PROJECT_ID": "123",
+            "SLACK_WEBHOOK_URL": "https://hooks.slack.invalid/synthetic",
+            setting: " \t",
+        },
+        clear=True,
+    )
+
+    with pytest.raises(SystemExit) as excinfo:
+        validate_config()
+
+    assert excinfo.value.code == 1
+    assert setting in caplog.text
 
 
 @pytest.mark.parametrize(

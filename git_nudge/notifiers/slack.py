@@ -79,10 +79,19 @@ class SlackNotifier(BaseNotifier):
         cutoff = _as_utc(scan_cutoff or datetime.datetime.now(datetime.UTC))
         stale_date = (cutoff - timedelta(days=stale_threshold)).strftime("%Y-%m-%d")
         base_url = "/".join(stale_requests[0].url.split("/")[:-1])
-        all_mrs_url = f"{base_url}?state=opened&updated_before={stale_date}"
-
         noun = "request" if total_count == 1 else "requests"
         pronoun = "it" if total_count == 1 else "them"
+        if stale_threshold == 0:
+            all_mrs_url = f"{base_url}?state=opened"
+            all_mrs_link_text = "Browse all open MRs in GitLab"
+            header = f"found {total_count} open {noun}"
+        else:
+            all_mrs_url = f"{base_url}?state=opened&updated_before={stale_date}"
+            all_mrs_link_text = f"Browse open MRs updated before {stale_date} in GitLab"
+            header = (
+                f"found {total_count} stale {noun} with no updates for "
+                f"{stale_threshold}+ days"
+            )
 
         blocks: List[Dict[str, Any]] = [
             {
@@ -90,7 +99,7 @@ class SlackNotifier(BaseNotifier):
                 "text": {
                     "type": "mrkdwn",
                     "text": (
-                        f"⏳ *GitNudge* found {total_count} stale {noun} with no updates for {stale_threshold}+ days. \n"
+                        f"⏳ *GitNudge* {header}. \n"
                         f"_Please take a moment to review and unblock {pronoun}._"
                     ),
                 },
@@ -135,7 +144,7 @@ class SlackNotifier(BaseNotifier):
                     "elements": [
                         {
                             "type": "mrkdwn",
-                            "text": f"📥 ... and *{hidden_count} more* {hidden_noun} {hidden_verb} waiting in the queue. <{all_mrs_url}|Browse open MRs updated before {stale_date} in GitLab →>",
+                            "text": f"📥 ... and *{hidden_count} more* {hidden_noun} {hidden_verb} waiting in the queue. <{all_mrs_url}|{all_mrs_link_text} →>",
                         }
                     ],
                 }

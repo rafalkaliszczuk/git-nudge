@@ -54,8 +54,12 @@ Configure **git-nudge** using environment variables. You can use a `.env` file f
 ### Core Settings
 | Variable | Description | Default |
 | :--- | :--- | :--- |
-| `STALE_THRESHOLD_DAYS` | Days of inactivity before a request is considered "stale" | `2` |
-| `REQUESTS_DISPLAY_LIMIT` | Maximum number of requests to show in one notification (capped at 24 to stay within Slack's block limit) | `5` |
+| `STALE_THRESHOLD_DAYS` | Minimum whole days of inactivity before a request is considered stale. `0` includes all open MRs eligible under the other filters; `1` requires at least one day. | `2` |
+| `REQUESTS_DISPLAY_LIMIT` | Number of requests to show in one notification (capped at 24 to stay within Slack's block limit) | `5` |
+
+Both settings must be integers. `STALE_THRESHOLD_DAYS` must be zero or greater, and `REQUESTS_DISPLAY_LIMIT` must be at least one. Leaving either setting unset uses its default; setting it to a blank value is an error. GitNudge reports the setting name and exits before contacting GitLab or Slack when a setting is invalid.
+
+For example, `STALE_THRESHOLD_DAYS=0` includes all open MRs returned by GitLab, while `STALE_THRESHOLD_DAYS=1` includes MRs with no updates for at least one day. With the default `STALE_THRESHOLD_DAYS=2`, MRs must have had no updates for at least two days. The default `REQUESTS_DISPLAY_LIMIT=5` shows up to five of the matching requests in a Slack notification.
 
 ### 🦊 GitLab Provider
 | Variable | Description | Example |

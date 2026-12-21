@@ -26,30 +26,50 @@ def _build_parser():
     return parser
 
 
-def validate_config():
-    """Checks if all required environment variables are set."""
+def validate_config() -> tuple[int, int]:
+    """Validate required settings and return the numeric reminder settings."""
     required_vars = ["GITLAB_TOKEN", "GITLAB_PROJECT_ID", "SLACK_WEBHOOK_URL"]
-    missing = [var for var in required_vars if not os.getenv(var)]
+    missing = [var for var in required_vars if not os.getenv(var, "").strip()]
     if missing:
         logger.error(f"Missing required environment variables: {', '.join(missing)}")
         sys.exit(1)
+
+    numeric_settings = {
+        "STALE_THRESHOLD_DAYS": ("2", 0),
+        "REQUESTS_DISPLAY_LIMIT": ("5", 1),
+    }
+    parsed_settings = {}
+    for name, (default, minimum) in numeric_settings.items():
+        try:
+            value = int(os.getenv(name, default))
+        except ValueError:
+            logger.error("Invalid configuration for %s: expected an integer.", name)
+            sys.exit(1)
+
+        if value < minimum:
+            if name == "STALE_THRESHOLD_DAYS":
+                requirement = "zero or greater"
+            else:
+                requirement = "at least one"
+            logger.error("Invalid configuration for %s: must be %s.", name, requirement)
+            sys.exit(1)
+
+        parsed_settings[name] = value
+
+    return (
+        parsed_settings["STALE_THRESHOLD_DAYS"],
+        parsed_settings["REQUESTS_DISPLAY_LIMIT"],
+    )
 
 
 def main():
     _build_parser().parse_args()
 
     load_dotenv()
-    validate_config()
+    stale_threshold, requests_display_limit = validate_config()
 
     token = os.getenv("GITLAB_TOKEN")
     project_id = os.getenv("GITLAB_PROJECT_ID")
-
-    try:
-        stale_threshold = int(os.getenv("STALE_THRESHOLD_DAYS", "2"))
-        requests_display_limit = int(os.getenv("REQUESTS_DISPLAY_LIMIT", "5"))
-    except ValueError as e:
-        logger.error(f"Invalid numeric configuration: {e}")
-        sys.exit(1)
 
     api_url = os.getenv("GITLAB_API_URL", "https://gitlab.com/api/v4")
 

@@ -93,7 +93,10 @@ class GitLabProvider(BaseProvider):
                         f"GitLab scan failed during data validation on page {page} (HTTP {status_code})."
                     ) from None
 
-                if stale_request.updated_at <= stale_before:
+                if (
+                    self.stale_threshold == 0
+                    or stale_request.updated_at <= stale_before
+                ):
                     page_stale_mrs.append(stale_request)
 
             stale_mrs.extend(page_stale_mrs)
