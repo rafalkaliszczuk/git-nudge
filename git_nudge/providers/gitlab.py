@@ -2,6 +2,7 @@ from typing import Any, Dict, List
 import datetime
 
 import requests
+from typing import Optional
 
 from git_nudge.providers.base import BaseProvider, StaleRequest
 
@@ -17,11 +18,18 @@ class GitLabProvider(BaseProvider):
     def __init__(self, token: str, api_url: str, project_id: str, stale_threshold: int):
         super().__init__(token, api_url, project_id, stale_threshold)
 
-    def get_stale_requests(self) -> List[StaleRequest]:
+    def get_stale_requests(
+        self, scan_cutoff: Optional[datetime.datetime] = None
+    ) -> List[StaleRequest]:
         headers = {"PRIVATE-TOKEN": self.token}
         page = 1
         stale_mrs = []
-        now = datetime.datetime.now(datetime.UTC)
+        cutoff = scan_cutoff or datetime.datetime.now(datetime.UTC)
+        if cutoff.tzinfo is None:
+            cutoff = cutoff.replace(tzinfo=datetime.UTC)
+        else:
+            cutoff = cutoff.astimezone(datetime.UTC)
+        stale_before = cutoff - datetime.timedelta(days=self.stale_threshold)
 
         while True:
             params: Dict[str, Any] = {
@@ -85,7 +93,7 @@ class GitLabProvider(BaseProvider):
                         f"GitLab scan failed during data validation on page {page} (HTTP {status_code})."
                     ) from None
 
-                if (now - stale_request.updated_at).days >= self.stale_threshold:
+                if stale_request.updated_at <= stale_before:
                     page_stale_mrs.append(stale_request)
 
             stale_mrs.extend(page_stale_mrs)
@@ -137,7 +145,7 @@ class GitLabProvider(BaseProvider):
         return StaleRequest(
             title=title,
             url=url,
-            updated_at=updated_at,
+            updated_at=updated_at.astimezone(datetime.UTC),
             author=author_username,
             assignees=assignee_usernames,
         )

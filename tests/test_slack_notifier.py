@@ -38,7 +38,7 @@ def test_prepare_blocks_respects_requests_display_limit():
         stale_threshold=2, requests_display_limit=2, stale_requests=requests
     )
 
-    more_text = [b for b in blocks if "and *1 more* requests" in str(b)]
+    more_text = [b for b in blocks if "and *1 more* request is waiting" in str(b)]
     assert len(more_text) == 1
 
 

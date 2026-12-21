@@ -3,6 +3,7 @@ from importlib.metadata import version
 import os
 import sys
 import logging
+import datetime
 from dotenv import load_dotenv
 from git_nudge.providers.gitlab import GitLabProvider, GitLabScanError
 from git_nudge.notifiers.slack import SlackDeliveryError, SlackNotifier
@@ -64,9 +65,10 @@ def main():
             stale_threshold=stale_threshold,
         )
 
+        scan_cutoff = datetime.datetime.now(datetime.UTC)
         logger.info("Fetching stale Merge Requests from GitLab...")
         try:
-            results = provider.get_stale_requests()
+            results = provider.get_stale_requests(scan_cutoff)
         except GitLabScanError as error:
             logger.error("%s", error)
             sys.exit(1)
@@ -78,7 +80,9 @@ def main():
 
         logger.info("Sending notifications to Slack...")
         notifier = SlackNotifier(webhook_url=os.getenv("SLACK_WEBHOOK_URL"))
-        notifier.send_notifications(stale_threshold, requests_display_limit, results)
+        notifier.send_notifications(
+            stale_threshold, requests_display_limit, results, scan_cutoff
+        )
 
         logger.info("GitNudge process completed successfully.")
 
