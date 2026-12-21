@@ -2,11 +2,9 @@ FROM python:3.11-slim
 
 WORKDIR /app
 
-COPY pyproject.toml .
-RUN pip install --no-cache-dir .
-
+COPY pyproject.toml README.md LICENSE ./
 COPY git_nudge/ ./git_nudge/
 
-RUN pip install --no-cache-dir .
+RUN python -m pip install --no-cache-dir .
 
-CMD ["git-nudge"]
+ENTRYPOINT ["git-nudge"]
