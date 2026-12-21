@@ -25,6 +25,30 @@ First off, thank you for considering contributing to **git-nudge**!
 
 We use [uv](https://github.com/astral-sh/uv) for dependency management.
 
+### Distribution and CI checks
+
+Pull requests run the test suite on Python 3.11 and 3.14, run all pre-commit hooks, and build the Docker image without logging in to or writing to a registry. The tests build a wheel, install it into a fresh environment outside the checkout, and exercise the installed CLI with local HTTP fakes. The Docker job checks the image entry point and verifies that the license is present.
+
+Run the same checks locally with:
+
+```bash
+uv venv --python 3.11 env/py311
+uv pip install --python env/py311 ".[dev]"
+env/py311/bin/python -m pytest
+
+uv venv --python 3.14 env/py314
+uv pip install --python env/py314 ".[dev]"
+env/py314/bin/python -m pytest
+
+env/py311/bin/pre-commit run --all-files
+docker build --tag git-nudge:local .
+docker run --rm git-nudge:local --help
+docker run --rm git-nudge:local --version
+docker run --rm --entrypoint sh git-nudge:local -c 'test -f /app/LICENSE'
+```
+
+On Windows, use the `Scripts/python.exe` and `Scripts/pre-commit.exe` paths inside each environment.
+
 ```bash
 # Install uv (if not already installed)
 curl -LsSf https://astral.sh/uv/install.sh | sh
