@@ -1,0 +1,65 @@
+from git_nudge.main import main
+
+
+def _merge_request(number):
+    return {
+        "title": f"MR {number}",
+        "web_url": f"https://gitlab.invalid/group/project/-/merge_requests/{number}",
+        "updated_at": "2020-01-01T00:00:00Z",
+        "author": {"username": "alice"},
+        "assignees": [],
+    }
+
+
+def _response(mocker, payload):
+    response = mocker.Mock(status_code=200)
+    response.json.return_value = payload
+    return response
+
+
+def _configure_environment(monkeypatch, api_url="https://gitlab.invalid/api/v4"):
+    monkeypatch.setenv("GITLAB_TOKEN", "synthetic-token")
+    monkeypatch.setenv("GITLAB_PROJECT_ID", "42")
+    monkeypatch.setenv("GITLAB_API_URL", api_url)
+    monkeypatch.setenv("SLACK_WEBHOOK_URL", "https://hooks.slack.invalid/synthetic")
+    monkeypatch.delenv("STALE_THRESHOLD_DAYS", raising=False)
+    monkeypatch.delenv("REQUESTS_DISPLAY_LIMIT", raising=False)
+
+
+def test_empty_gitlab_scan_exits_successfully_without_post(mocker, monkeypatch):
+    _configure_environment(monkeypatch)
+    mocker.patch("git_nudge.main.load_dotenv")
+    get = mocker.patch(
+        "git_nudge.providers.gitlab.requests.get", return_value=_response(mocker, [])
+    )
+    notifier = mocker.patch("git_nudge.main.SlackNotifier")
+
+    assert main() is None
+
+    get.assert_called_once()
+    assert get.call_args.kwargs["timeout"] == (5, 15)
+    assert get.call_args.kwargs["params"]["page"] == 1
+    notifier.return_value.send_notifications.assert_not_called()
+
+
+def test_101_item_gitlab_scan_completes_and_posts_once(mocker, monkeypatch):
+    _configure_environment(monkeypatch)
+    mocker.patch("git_nudge.main.load_dotenv")
+    responses = [
+        _response(mocker, [_merge_request(number) for number in range(1, 101)]),
+        _response(mocker, [_merge_request(101)]),
+        _response(mocker, []),
+    ]
+    get = mocker.patch("git_nudge.providers.gitlab.requests.get", side_effect=responses)
+    notifier = mocker.patch("git_nudge.main.SlackNotifier")
+
+    assert main() is None
+
+    assert [call.kwargs["params"]["page"] for call in get.call_args_list] == [1, 2, 3]
+    assert all(call.kwargs["timeout"] == (5, 15) for call in get.call_args_list)
+    notifier.return_value.send_notifications.assert_called_once()
+    sent_requests = notifier.return_value.send_notifications.call_args.args[2]
+    assert len(sent_requests) == 101
+    assert [request.title for request in sent_requests] == [
+        f"MR {number}" for number in range(1, 102)
+    ]
