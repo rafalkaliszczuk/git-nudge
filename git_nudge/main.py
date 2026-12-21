@@ -4,7 +4,7 @@ import os
 import sys
 import logging
 from dotenv import load_dotenv
-from git_nudge.providers.gitlab import GitLabProvider
+from git_nudge.providers.gitlab import GitLabProvider, GitLabScanError
 from git_nudge.notifiers.slack import SlackNotifier
 
 logging.basicConfig(
@@ -65,7 +65,11 @@ def main():
         )
 
         logger.info("Fetching stale Merge Requests from GitLab...")
-        results = provider.get_stale_requests()
+        try:
+            results = provider.get_stale_requests()
+        except GitLabScanError as error:
+            logger.error("%s", error)
+            sys.exit(1)
         logger.info(f"Found {len(results)} stale requests.")
 
         if not results:
