@@ -35,6 +35,16 @@ pip install git+https://github.com/rafalkaliszczuk/git-nudge.git
 git-nudge
 ```
 
+### Command-Line Options
+Inspect the command without loading delivery settings:
+
+```bash
+git-nudge --help
+git-nudge --version
+```
+
+The scheduled report still runs when `git-nudge` is invoked without arguments. Unknown options are rejected with usage information before delivery settings are loaded.
+
 ---
 
 ## 🛠️ Configuration
