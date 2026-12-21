@@ -213,6 +213,28 @@ def test_get_stale_requests_rejects_malformed_required_fields(mocker):
     assert "SENSITIVE" not in str(exc_info.value)
 
 
+@pytest.mark.parametrize("updated_at", [None, "not-a-date", "2026-12-21T12:00:00"])
+def test_get_stale_requests_rejects_invalid_or_timezone_naive_dates(mocker, updated_at):
+    response = mocker.Mock(status_code=200)
+    response.json.return_value = [
+        {
+            "title": "Synthetic MR",
+            "web_url": "https://gitlab.invalid/group/project/-/merge_requests/1",
+            "updated_at": updated_at,
+            "author": {"username": "alice"},
+            "assignees": [],
+        }
+    ]
+    mocker.patch("git_nudge.providers.gitlab.requests.get", return_value=response)
+
+    with pytest.raises(
+        GitLabScanError, match=r"data validation on page 1 \(HTTP 200\)"
+    ):
+        GitLabProvider(
+            "token", "https://gitlab.invalid/api/v4", "42", 2
+        ).get_stale_requests()
+
+
 @pytest.mark.parametrize("payload", [None, {}])
 def test_get_stale_requests_fails_on_invalid_second_page(mocker, payload):
     first_page = mocker.Mock(status_code=200)

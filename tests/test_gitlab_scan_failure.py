@@ -1,4 +1,5 @@
 import logging
+import sys
 
 import pytest
 import requests
@@ -33,6 +34,7 @@ def _response(mocker, status_code=200, payload=None):
 
 
 def _configure_environment(monkeypatch):
+    monkeypatch.setattr(sys, "argv", ["git-nudge"])
     monkeypatch.setenv("GITLAB_TOKEN", "SENSITIVE_TOKEN")
     monkeypatch.setenv("GITLAB_PROJECT_ID", "42")
     monkeypatch.setenv(
@@ -78,6 +80,7 @@ def test_http_read_failures_exit_nonzero_without_post(
         "second_page_null",
         "second_page_object",
         "second_page_malformed_mr",
+        "second_page_malformed_date",
     ],
 )
 def test_invalid_or_incomplete_read_exits_nonzero_without_partial_post(
@@ -116,6 +119,11 @@ def test_invalid_or_incomplete_read_exits_nonzero_without_partial_post(
         expected_page = 2
     elif failure == "second_page_object":
         responses = [first_page, _response(mocker, payload={})]
+        expected_page = 2
+    elif failure == "second_page_malformed_date":
+        malformed_date_mr = _merge_request()
+        malformed_date_mr["updated_at"] = "not-a-date"
+        responses = [first_page, _response(mocker, payload=[malformed_date_mr])]
         expected_page = 2
     else:
         responses = [first_page, _response(mocker, payload=[malformed_mr])]

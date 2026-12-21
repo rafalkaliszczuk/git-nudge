@@ -117,13 +117,15 @@ import os
 import sys
 import requests
 
-def get(url, headers, params):
+def get(url, headers, params, timeout):
     expected_url = (
         f"{os.environ['GITLAB_API_URL']}/projects/"
         f"{os.environ['GITLAB_PROJECT_ID']}/merge_requests"
     )
     if url != expected_url or headers.get("PRIVATE-TOKEN") != os.environ["GITLAB_TOKEN"]:
         raise AssertionError("GitLab request did not use the configured environment")
+    if timeout != (5, 15):
+        raise AssertionError("GitLab request did not use finite connection and read timeouts")
     print("GITLAB_HTTP_STUB", file=sys.stderr)
     return type("Response", (), {"status_code": 200, "json": lambda self: []})()
 

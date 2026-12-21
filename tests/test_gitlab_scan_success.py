@@ -1,3 +1,5 @@
+import sys
+
 from git_nudge.main import main
 
 
@@ -18,6 +20,7 @@ def _response(mocker, payload):
 
 
 def _configure_environment(monkeypatch, api_url="https://gitlab.invalid/api/v4"):
+    monkeypatch.setattr(sys, "argv", ["git-nudge"])
     monkeypatch.setenv("GITLAB_TOKEN", "synthetic-token")
     monkeypatch.setenv("GITLAB_PROJECT_ID", "42")
     monkeypatch.setenv("GITLAB_API_URL", api_url)
