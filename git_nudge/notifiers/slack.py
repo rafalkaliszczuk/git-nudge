@@ -1,15 +1,22 @@
 import requests
 import logging
-from typing import List, Dict, Any
+import datetime
+from typing import List, Dict, Any, Optional
 from git_nudge.providers.base import StaleRequest
 from git_nudge.notifiers.base import BaseNotifier
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 logger = logging.getLogger(__name__)
 
 
 class SlackDeliveryError(Exception):
     """A Slack delivery failure with diagnostics safe to log."""
+
+
+def _as_utc(value: datetime.datetime) -> datetime.datetime:
+    if value.tzinfo is None:
+        return value.replace(tzinfo=datetime.UTC)
+    return value.astimezone(datetime.UTC)
 
 
 class SlackNotifier(BaseNotifier):
@@ -23,13 +30,14 @@ class SlackNotifier(BaseNotifier):
         stale_threshold: int,
         requests_display_limit: int,
         stale_requests: List[StaleRequest],
+        scan_cutoff: Optional[datetime.datetime] = None,
     ) -> None:
         if not stale_requests:
             logger.info("No stale MRs found. Skipping.")
             return
 
         blocks = self._prepare_blocks(
-            stale_threshold, requests_display_limit, stale_requests
+            stale_threshold, requests_display_limit, stale_requests, scan_cutoff
         )
 
         try:
@@ -59,15 +67,17 @@ class SlackNotifier(BaseNotifier):
         stale_threshold: int,
         requests_display_limit: int,
         stale_requests: List[StaleRequest],
+        scan_cutoff: Optional[datetime.datetime] = None,
     ) -> List[Dict[str, Any]]:
         total_count = len(stale_requests)
 
-        sorted_requests = sorted(stale_requests, key=lambda x: x.updated_at)
-        stale_requests_to_display = sorted_requests[:requests_display_limit]
+        sorted_requests = sorted(stale_requests, key=lambda x: _as_utc(x.updated_at))
+        display_limit = min(max(requests_display_limit, 0), 24)
+        stale_requests_to_display = sorted_requests[:display_limit]
+        hidden_count = total_count - len(stale_requests_to_display)
 
-        stale_date = (datetime.now() - timedelta(days=stale_threshold)).strftime(
-            "%Y-%m-%d"
-        )
+        cutoff = _as_utc(scan_cutoff or datetime.datetime.now(datetime.UTC))
+        stale_date = (cutoff - timedelta(days=stale_threshold)).strftime("%Y-%m-%d")
         base_url = "/".join(stale_requests[0].url.split("/")[:-1])
         all_mrs_url = f"{base_url}?state=opened&updated_before={stale_date}"
 
@@ -85,12 +95,12 @@ class SlackNotifier(BaseNotifier):
                     ),
                 },
             },
-            {"type": "divider"},
         ]
 
-        for req in stale_requests_to_display:
+        for index, req in enumerate(stale_requests_to_display):
             assignees = ", ".join(req.assignees) if req.assignees else "None"
-            formatted_date = req.updated_at.strftime("%Y-%m-%d %H:%M UTC")
+            updated_at = _as_utc(req.updated_at)
+            formatted_date = updated_at.strftime("%Y-%m-%d %H:%M UTC")
 
             # Escape special characters for Slack mrkdwn
             safe_title = (
@@ -113,16 +123,19 @@ class SlackNotifier(BaseNotifier):
                     ],
                 }
             )
-            blocks.append({"type": "divider"})
+            if index < len(stale_requests_to_display) - 1:
+                blocks.append({"type": "divider"})
 
-        if total_count > requests_display_limit:
+        if hidden_count:
+            hidden_noun = "request" if hidden_count == 1 else "requests"
+            hidden_verb = "is" if hidden_count == 1 else "are"
             blocks.append(
                 {
                     "type": "context",
                     "elements": [
                         {
                             "type": "mrkdwn",
-                            "text": f"📥 ... and *{total_count - requests_display_limit} more* requests are waiting in the queue. <{all_mrs_url}|View all stale MRs on GitLab →>",
+                            "text": f"📥 ... and *{hidden_count} more* {hidden_noun} {hidden_verb} waiting in the queue. <{all_mrs_url}|Browse open MRs updated before {stale_date} in GitLab →>",
                         }
                     ],
                 }

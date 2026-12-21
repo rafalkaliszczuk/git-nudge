@@ -55,7 +55,7 @@ Configure **git-nudge** using environment variables. You can use a `.env` file f
 | Variable | Description | Default |
 | :--- | :--- | :--- |
 | `STALE_THRESHOLD_DAYS` | Days of inactivity before a request is considered "stale" | `2` |
-| `REQUESTS_DISPLAY_LIMIT` | Maximum number of requests to show in one notification | `5` |
+| `REQUESTS_DISPLAY_LIMIT` | Maximum number of requests to show in one notification (capped at 24 to stay within Slack's block limit) | `5` |
 
 ### 🦊 GitLab Provider
 | Variable | Description | Example |

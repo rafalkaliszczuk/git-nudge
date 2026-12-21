@@ -54,6 +54,39 @@ def test_get_stale_requests_filters_correctly(mocker):
     assert results[0].title == "Stale MR"
 
 
+def test_get_stale_requests_uses_passed_utc_scan_cutoff(mocker):
+    response = mocker.Mock(status_code=200)
+    response.json.side_effect = [
+        [
+            {
+                "title": "At the stale boundary",
+                "web_url": "https://gitlab.example.test/group/project/-/merge_requests/1",
+                "updated_at": "2026-03-08T14:00:00+02:00",
+                "author": {"username": "reviewer"},
+                "assignees": [],
+            },
+            {
+                "title": "Just inside the threshold",
+                "web_url": "https://gitlab.example.test/group/project/-/merge_requests/2",
+                "updated_at": "2026-03-08T14:00:01+02:00",
+                "author": {"username": "reviewer"},
+                "assignees": [],
+            },
+        ],
+        [],
+    ]
+    mocker.patch("git_nudge.providers.gitlab.requests.get", return_value=response)
+    provider = GitLabProvider("token", "url", "id", 2)
+    cutoff = datetime.datetime(2026, 3, 10, 12, 0, tzinfo=datetime.UTC)
+
+    results = provider.get_stale_requests(cutoff)
+
+    assert [request.title for request in results] == ["At the stale boundary"]
+    assert results[0].updated_at == datetime.datetime(
+        2026, 3, 8, 12, 0, tzinfo=datetime.UTC
+    )
+
+
 def test_get_stale_requests_raises_safe_error_for_http_failure(mocker):
     mock_response = mocker.Mock()
     mock_response.status_code = 404

@@ -1,8 +1,10 @@
 import pytest
 import os
+import datetime
 import subprocess
 import sys
 from pathlib import Path
+import git_nudge.main as main_module
 from git_nudge.main import validate_config
 
 
@@ -56,8 +58,8 @@ class Provider:
     def __init__(self, **kwargs):
         pass
 
-    def get_stale_requests(self):
-        return [StaleRequest("Example", "https://gitlab.invalid/project/-/merge_requests/1", datetime.datetime(2026, 1, 1), "bot", [])]
+    def get_stale_requests(self, scan_cutoff=None):
+        return [StaleRequest("Example", "https://gitlab.invalid/project/-/merge_requests/1", datetime.datetime(2026, 1, 1, tzinfo=datetime.UTC), "bot", [])]
 
 class Response:
     status_code = int(os.environ["HTTP_STATUS"])
@@ -113,3 +115,35 @@ with patch.object(main, "load_dotenv"), patch.object(main, "GitLabProvider", Pro
     assert webhook_url not in output
     assert response_secret not in output
     assert exception_secret not in output
+
+
+def test_main_passes_one_scan_cutoff_to_provider_and_notifier(mocker):
+    cutoff = datetime.datetime(2026, 3, 10, 12, 0, tzinfo=datetime.UTC)
+    datetime_module = mocker.Mock()
+    datetime_module.UTC = datetime.UTC
+    datetime_module.datetime.now.return_value = cutoff
+    provider = mocker.Mock()
+    provider.get_stale_requests.return_value = [object()]
+    notifier = mocker.Mock()
+
+    mocker.patch("git_nudge.main.load_dotenv")
+    mocker.patch("sys.argv", ["git-nudge"])
+    mocker.patch.dict(
+        os.environ,
+        {
+            "GITLAB_TOKEN": "synthetic-token",
+            "GITLAB_PROJECT_ID": "123",
+            "SLACK_WEBHOOK_URL": "https://hooks.slack.com/services/test",
+        },
+        clear=True,
+    )
+    mocker.patch("git_nudge.main.datetime", datetime_module)
+    mocker.patch("git_nudge.main.GitLabProvider", return_value=provider)
+    mocker.patch("git_nudge.main.SlackNotifier", return_value=notifier)
+
+    main_module.main()
+
+    provider.get_stale_requests.assert_called_once_with(cutoff)
+    notifier.send_notifications.assert_called_once_with(
+        2, 5, provider.get_stale_requests.return_value, cutoff
+    )

@@ -1,5 +1,6 @@
 from abc import ABC, abstractmethod
-from typing import List
+import datetime
+from typing import List, Optional
 from git_nudge.providers.base import StaleRequest
 
 
@@ -10,5 +11,6 @@ class BaseNotifier(ABC):
         stale_threshold: int,
         requests_display_limit: int,
         stale_requests: List[StaleRequest],
+        scan_cutoff: Optional[datetime.datetime] = None,
     ):
         pass
