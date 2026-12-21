@@ -32,13 +32,22 @@ Pull requests run the test suite on Python 3.11 and 3.14, run all pre-commit hoo
 Run the same checks locally with:
 
 ```bash
-uv run pytest
-uv run pre-commit run --all-files
+uv venv --python 3.11 env/py311
+uv pip install --python env/py311 ".[dev]"
+env/py311/bin/python -m pytest
+
+uv venv --python 3.14 env/py314
+uv pip install --python env/py314 ".[dev]"
+env/py314/bin/python -m pytest
+
+env/py311/bin/pre-commit run --all-files
 docker build --tag git-nudge:local .
 docker run --rm git-nudge:local --help
 docker run --rm git-nudge:local --version
 docker run --rm --entrypoint sh git-nudge:local -c 'test -f /app/LICENSE'
 ```
+
+On Windows, use the `Scripts/python.exe` and `Scripts/pre-commit.exe` paths inside each environment.
 
 ```bash
 # Install uv (if not already installed)
