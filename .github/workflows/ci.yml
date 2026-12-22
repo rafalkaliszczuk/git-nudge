@@ -81,6 +81,11 @@ jobs:
         run: |
           docker run --rm git-nudge:ci --help
           docker run --rm git-nudge:ci --version
+          docker run --rm --network none \
+            -e GITLAB_TOKEN=SYNTHETIC_GITLAB_TOKEN \
+            -e GITLAB_PROJECT_ID=4242 \
+            -e SLACK_WEBHOOK_URL=https://hooks.slack.invalid/synthetic \
+            git-nudge:ci demo
           docker run --rm --entrypoint sh git-nudge:ci -c 'test -f /app/LICENSE'
 
   build-and-push:
