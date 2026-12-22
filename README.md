@@ -45,6 +45,8 @@ git-nudge --version
 
 The scheduled report still runs when `git-nudge` is invoked without arguments. Unknown options are rejected with usage information before delivery settings are loaded.
 
+Before changing a scheduled deployment, follow the [operator release candidate validation guide](docs/operator-release-validation.md) to pin a revision, inspect its CI, verify clean installs, and record rollback inputs.
+
 ---
 
 ## 🛠️ Configuration
