@@ -114,6 +114,38 @@ def installed_distribution(tmp_path_factory):
             "Slack notification sent successfully.",
         ),
         (
+            "dry-run",
+            ["--dry-run"],
+            0,
+            2,
+            0,
+            "Totals: scanned=1, included=1, displayed=1, truncated=0, excluded=0",
+        ),
+        (
+            "dry-run-no-webhook",
+            ["scan", "--dry-run"],
+            0,
+            2,
+            0,
+            "Totals: scanned=1, included=1, displayed=1, truncated=0, excluded=0",
+        ),
+        (
+            "dry-run-empty",
+            ["--dry-run"],
+            0,
+            1,
+            0,
+            "Totals: scanned=0, included=0, displayed=0, truncated=0, excluded=0",
+        ),
+        (
+            "dry-run-failed",
+            ["scan", "--dry-run"],
+            1,
+            1,
+            0,
+            "GitLab scan failed during request on page 1 (HTTP 503).",
+        ),
+        (
             "incomplete",
             [],
             1,
@@ -202,9 +234,9 @@ def test_installed_cli_smoke_cases(
                     raise AssertionError("GitLab request lacks finite timeouts")
 
                 mode = os.environ["SMOKE_MODE"]
-                if mode == "incomplete":
+                if mode in {"incomplete", "dry-run-failed"}:
                     return Response(503)
-                if mode in {"delivered", "rejected", "uncertain"} and params[
+                if mode in {"delivered", "rejected", "uncertain", "dry-run", "dry-run-no-webhook"} and params[
                     "page"
                 ] == 1:
                     return Response(
@@ -260,8 +292,11 @@ def test_installed_cli_smoke_cases(
         "GITLAB_TOKEN": "SYNTHETIC_GITLAB_TOKEN",
         "GITLAB_PROJECT_ID": "12345",
         "GITLAB_API_URL": "https://gitlab.example.invalid/api/v4",
-        "SLACK_WEBHOOK_URL": "https://hooks.slack.invalid/SYNTHETIC_WEBHOOK_SECRET",
     }
+    if mode != "dry-run-no-webhook" and mode != "dry-run-failed":
+        environment["SLACK_WEBHOOK_URL"] = (
+            "https://hooks.slack.invalid/SYNTHETIC_WEBHOOK_SECRET"
+        )
     result = subprocess.run(
         [str(cli), *arguments],
         cwd=working_directory,
