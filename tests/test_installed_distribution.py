@@ -122,6 +122,14 @@ def installed_distribution(tmp_path_factory):
             "Slack delivery failed (HTTP status 403).",
         ),
         (
+            "uncertain",
+            [],
+            1,
+            2,
+            1,
+            "Slack delivery outcome unknown (request timed out).",
+        ),
+        (
             "invalid-invocation",
             ["--unknown"],
             2,
@@ -188,7 +196,9 @@ def test_installed_cli_smoke_cases(
                 mode = os.environ["SMOKE_MODE"]
                 if mode == "incomplete":
                     return Response(503)
-                if mode in {"delivered", "rejected"} and params["page"] == 1:
+                if mode in {"delivered", "rejected", "uncertain"} and params[
+                    "page"
+                ] == 1:
                     return Response(
                         200,
                         [{
@@ -207,6 +217,8 @@ def test_installed_cli_smoke_cases(
                     raise AssertionError("Unexpected Slack webhook")
                 if kwargs.get("timeout") != 10:
                     raise AssertionError("Slack request lacks a finite timeout")
+                if os.environ["SMOKE_MODE"] == "uncertain":
+                    raise ReadTimeout("SENSITIVE_RESPONSE_BODY")
                 status_code = 403 if os.environ["SMOKE_MODE"] == "rejected" else 200
                 return Response(status_code)
 
