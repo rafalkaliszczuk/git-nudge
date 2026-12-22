@@ -29,7 +29,25 @@ gh run view "$RUN_ID" -R rafalkaliszczuk/git-nudge \
   --json databaseId,name,headSha,status,conclusion,url,jobs
 ```
 
-For a pull request, require successful `test`, `pre-commit`, and `distribution` checks. `distribution` builds a local image without registry access and exercises its entry point. The `build-and-push` job is intentionally skipped on pull requests; the normal push to `main` runs it and updates the mutable `latest` image. Record that post-merge run separately against the resulting `main` SHA. Do not start a tag workflow for this check.
+For a pull request, require successful `test`, `pre-commit`, and `distribution` checks. `distribution` builds a local image without registry access and exercises its entry point. The `build-and-push` job is intentionally skipped on pull requests; the normal push to `main` runs it and updates the mutable `latest` image. Record that post-merge run separately against the merge SHA from the PR, then read the digest from the `build-and-push` job log:
+
+```bash
+MAIN_SHA="replace-with-full-40-character-merge-sha"
+gh run list -R rafalkaliszczuk/git-nudge --commit "$MAIN_SHA" \
+  --json databaseId,name,headSha,status,conclusion,url
+RUN_ID="replace-with-the-main-push-run-id"
+test "$(gh run view "$RUN_ID" -R rafalkaliszczuk/git-nudge \
+  --json headSha --jq .headSha)" = "$MAIN_SHA"
+gh run view "$RUN_ID" -R rafalkaliszczuk/git-nudge \
+  --json headSha,status,conclusion,jobs
+PUSH_JOB_ID="$(gh run view "$RUN_ID" -R rafalkaliszczuk/git-nudge \
+  --json jobs --jq '.jobs[] | select(.name == "build-and-push") | .databaseId')"
+gh run view "$RUN_ID" -R rafalkaliszczuk/git-nudge \
+  --job "$PUSH_JOB_ID" --log \
+  | rg -o '"containerimage\.digest": "sha256:[0-9a-f]{64}"'
+```
+
+Confirm the workflow and `build-and-push` job succeeded for exactly `MAIN_SHA`; retain the full digest line with the run URL. Do not start a tag workflow for this check.
 
 ## 2. Run source checks and build both Python artifacts
 
@@ -59,7 +77,7 @@ Create a separate environment for each artifact and run it outside the repositor
 
 ```bash
 VERIFY_DIR="$(mktemp -d)"
-python3.11 -m venv "$VERIFY_DIR/wheel-venv"
+uv run --python 3.11 python -m venv "$VERIFY_DIR/wheel-venv"
 "$VERIFY_DIR/wheel-venv/bin/python" -m pip install --no-cache-dir \
   "$PWD/dist/<wheel-filename>.whl"
 (
@@ -70,7 +88,7 @@ python3.11 -m venv "$VERIFY_DIR/wheel-venv"
     'from importlib.metadata import version; print(version("git-nudge"))'
 )
 
-python3.11 -m venv "$VERIFY_DIR/sdist-venv"
+uv run --python 3.11 python -m venv "$VERIFY_DIR/sdist-venv"
 "$VERIFY_DIR/sdist-venv/bin/python" -m pip install --no-cache-dir \
   "$PWD/dist/<sdist-filename>.tar.gz"
 (
