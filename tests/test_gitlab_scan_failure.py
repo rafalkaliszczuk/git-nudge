@@ -18,6 +18,8 @@ SENSITIVE_VALUES = (
 
 def _merge_request():
     return {
+        "project_id": 42,
+        "iid": 1,
         "title": "An old synthetic MR",
         "web_url": "https://gitlab.invalid/group/project/-/merge_requests/1",
         "updated_at": "2020-01-01T00:00:00Z",
@@ -141,4 +143,33 @@ def test_invalid_or_incomplete_read_exits_nonzero_without_partial_post(
     assert all(value not in caplog.text for value in SENSITIVE_VALUES)
     assert "Traceback" not in caplog.text
     assert get.call_count == expected_page
+    notifier.return_value.send_notifications.assert_not_called()
+
+
+def test_conflicting_duplicate_ids_fail_report_planning_without_post(
+    mocker, monkeypatch, caplog
+):
+    _configure_environment(monkeypatch)
+    mocker.patch("git_nudge.main.load_dotenv")
+    first = _merge_request()
+    conflict = _merge_request()
+    conflict["title"] = "A different payload with the same stable identity"
+    get = mocker.patch(
+        "git_nudge.providers.gitlab.requests.get",
+        side_effect=[
+            _response(mocker, payload=[first]),
+            _response(mocker, payload=[conflict]),
+            _response(mocker, payload=[]),
+        ],
+    )
+    notifier = mocker.patch("git_nudge.main.SlackNotifier")
+
+    with caplog.at_level(logging.ERROR), pytest.raises(SystemExit) as exc_info:
+        main()
+
+    assert exc_info.value.code == 1
+    assert (
+        "Report planning failed: The scan contains conflicting duplicate" in caplog.text
+    )
+    assert get.call_count == 3
     notifier.return_value.send_notifications.assert_not_called()

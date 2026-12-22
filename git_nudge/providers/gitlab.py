@@ -2,9 +2,8 @@ from typing import Any, Dict, List
 import datetime
 
 import requests
-from typing import Optional
 
-from git_nudge.providers.base import BaseProvider, StaleRequest
+from git_nudge.providers.base import BaseProvider, MergeRequest, MergeRequestId
 
 
 class GitLabScanError(RuntimeError):
@@ -15,21 +14,13 @@ class GitLabProvider(BaseProvider):
     CONNECT_TIMEOUT_SECONDS = 5
     READ_TIMEOUT_SECONDS = 15
 
-    def __init__(self, token: str, api_url: str, project_id: str, stale_threshold: int):
-        super().__init__(token, api_url, project_id, stale_threshold)
+    def __init__(self, token: str, api_url: str, project_id: str):
+        super().__init__(token, api_url, project_id)
 
-    def get_stale_requests(
-        self, scan_cutoff: Optional[datetime.datetime] = None
-    ) -> List[StaleRequest]:
+    def fetch_open_merge_requests(self) -> List[MergeRequest]:
         headers = {"PRIVATE-TOKEN": self.token}
         page = 1
-        stale_mrs = []
-        cutoff = scan_cutoff or datetime.datetime.now(datetime.UTC)
-        if cutoff.tzinfo is None:
-            cutoff = cutoff.replace(tzinfo=datetime.UTC)
-        else:
-            cutoff = cutoff.astimezone(datetime.UTC)
-        stale_before = cutoff - datetime.timedelta(days=self.stale_threshold)
+        all_merge_requests = []
 
         while True:
             params: Dict[str, Any] = {
@@ -37,7 +28,9 @@ class GitLabProvider(BaseProvider):
                 "per_page": 100,
                 "page": page,
             }
-            url = f"{self.api_url}/projects/{self.project_id}/merge_requests"
+            url = (
+                f"{self.api_url.rstrip('/')}/projects/{self.project_id}/merge_requests"
+            )
 
             try:
                 response = requests.get(
@@ -70,51 +63,55 @@ class GitLabProvider(BaseProvider):
                 )
 
             try:
-                merge_requests = response.json()
+                page_payload = response.json()
             except (ValueError, UnicodeDecodeError):
                 raise GitLabScanError(
                     f"GitLab scan failed during JSON decoding on page {page} (HTTP {status_code})."
                 ) from None
 
-            if not isinstance(merge_requests, list):
+            if not isinstance(page_payload, list):
                 raise GitLabScanError(
                     f"GitLab scan failed during data validation on page {page} (HTTP {status_code})."
                 )
 
-            if not merge_requests:
+            if not page_payload:
                 break
 
-            page_stale_mrs = []
-            for merge_request in merge_requests:
+            page_merge_requests = []
+            for merge_request in page_payload:
                 try:
-                    stale_request = self._parse_merge_request(merge_request)
+                    request = self._parse_merge_request(merge_request)
                 except (KeyError, TypeError, ValueError):
                     raise GitLabScanError(
                         f"GitLab scan failed during data validation on page {page} (HTTP {status_code})."
                     ) from None
+                page_merge_requests.append(request)
 
-                if (
-                    self.stale_threshold == 0
-                    or stale_request.updated_at <= stale_before
-                ):
-                    page_stale_mrs.append(stale_request)
-
-            stale_mrs.extend(page_stale_mrs)
+            all_merge_requests.extend(page_merge_requests)
             page += 1
 
-        return sorted(stale_mrs, key=lambda request: request.updated_at)
+        return all_merge_requests
 
-    @staticmethod
-    def _parse_merge_request(merge_request: Any) -> StaleRequest:
+    def _parse_merge_request(self, merge_request: Any) -> MergeRequest:
         if not isinstance(merge_request, dict):
             raise ValueError
 
+        project_id = merge_request.get("project_id")
+        iid = merge_request.get("iid")
         title = merge_request.get("title")
         url = merge_request.get("web_url")
         updated_at_value = merge_request.get("updated_at")
         author = merge_request.get("author")
         assignees = merge_request.get("assignees")
 
+        if (
+            not isinstance(project_id, int)
+            or isinstance(project_id, bool)
+            or project_id < 1
+        ):
+            raise ValueError
+        if not isinstance(iid, int) or isinstance(iid, bool) or iid < 1:
+            raise ValueError
         if not isinstance(title, str) or not title:
             raise ValueError
         if not isinstance(url, str) or not url:
@@ -145,10 +142,19 @@ class GitLabProvider(BaseProvider):
                 raise ValueError
             assignee_usernames.append(username)
 
-        return StaleRequest(
+        return MergeRequest(
+            id=MergeRequestId(
+                instance=self._instance_identity(), project_id=project_id, iid=iid
+            ),
             title=title,
             url=url,
-            updated_at=updated_at.astimezone(datetime.UTC),
+            updated_at_utc=updated_at.astimezone(datetime.UTC),
             author=author_username,
-            assignees=assignee_usernames,
+            assignees=tuple(assignee_usernames),
         )
+
+    def _instance_identity(self) -> str:
+        api_url = self.api_url.rstrip("/")
+        if api_url.endswith("/api/v4"):
+            return api_url[: -len("/api/v4")]
+        return api_url

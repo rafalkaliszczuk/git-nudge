@@ -7,6 +7,7 @@ import datetime
 from dotenv import load_dotenv
 from git_nudge.providers.gitlab import GitLabProvider, GitLabScanError
 from git_nudge.notifiers.slack import SlackDeliveryError, SlackNotifier
+from git_nudge.reporting import ReportPlanError, build_report_plan
 
 logging.basicConfig(
     level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
@@ -82,27 +83,34 @@ def main():
             token=token,
             api_url=api_url,
             project_id=project_id,
-            stale_threshold=stale_threshold,
         )
 
-        scan_cutoff = datetime.datetime.now(datetime.UTC)
-        logger.info("Fetching stale Merge Requests from GitLab...")
+        reference_time_utc = datetime.datetime.now(datetime.UTC)
+        logger.info("Fetching open Merge Requests from GitLab...")
         try:
-            results = provider.get_stale_requests(scan_cutoff)
+            candidates = provider.fetch_open_merge_requests()
         except GitLabScanError as error:
             logger.error("%s", error)
             sys.exit(1)
-        logger.info(f"Found {len(results)} stale requests.")
+        try:
+            plan = build_report_plan(
+                candidates,
+                reference_time_utc=reference_time_utc,
+                stale_threshold_days=stale_threshold,
+                display_limit=requests_display_limit,
+            )
+        except ReportPlanError as error:
+            logger.error("Report planning failed: %s", error)
+            sys.exit(1)
+        logger.info("Found %s stale requests.", plan.total_qualifying)
 
-        if not results:
+        if not plan.total_qualifying:
             logger.info("No stale MRs found. Nothing to notify.")
             return
 
         logger.info("Sending notifications to Slack...")
         notifier = SlackNotifier(webhook_url=os.getenv("SLACK_WEBHOOK_URL"))
-        notifier.send_notifications(
-            stale_threshold, requests_display_limit, results, scan_cutoff
-        )
+        notifier.send_notifications(plan)
 
         logger.info("GitNudge process completed successfully.")
 

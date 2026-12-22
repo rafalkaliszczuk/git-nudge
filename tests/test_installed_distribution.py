@@ -202,6 +202,8 @@ def test_installed_cli_smoke_cases(
                     return Response(
                         200,
                         [{
+                            "project_id": 12345,
+                            "iid": 1,
                             "title": "Synthetic stale request",
                             "web_url": "https://gitlab.example.invalid/project/-/merge_requests/1",
                             "updated_at": "2020-01-01T00:00:00Z",

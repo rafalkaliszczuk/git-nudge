@@ -5,10 +5,13 @@ import pytest
 
 from git_nudge.main import main
 from git_nudge.providers.gitlab import GitLabProvider
+from git_nudge.reporting import build_report_plan
 
 
 def _merge_request(number):
     return {
+        "project_id": 42,
+        "iid": number,
         "title": f"MR {number}",
         "web_url": f"https://gitlab.invalid/group/project/-/merge_requests/{number}",
         "updated_at": "2020-01-01T00:00:00Z",
@@ -65,11 +68,14 @@ def test_101_item_gitlab_scan_completes_and_posts_once(mocker, monkeypatch):
     assert [call.kwargs["params"]["page"] for call in get.call_args_list] == [1, 2, 3]
     assert all(call.kwargs["timeout"] == (5, 15) for call in get.call_args_list)
     notifier.return_value.send_notifications.assert_called_once()
-    sent_requests = notifier.return_value.send_notifications.call_args.args[2]
-    assert len(sent_requests) == 101
-    assert [request.title for request in sent_requests] == [
-        f"MR {number}" for number in range(1, 102)
+    plan = notifier.return_value.send_notifications.call_args.args[0]
+    assert plan.total_candidates == 101
+    assert plan.total_qualifying == 101
+    assert plan.displayed_count == 5
+    assert [request.title for request in plan.displayed] == [
+        f"MR {number}" for number in range(1, 6)
     ]
+    assert plan.hidden_count == 96
 
 
 @pytest.mark.parametrize(
@@ -100,10 +106,13 @@ def test_stale_threshold_includes_the_expected_open_requests(
         token="synthetic-token",
         api_url="https://gitlab.invalid/api/v4",
         project_id="42",
-        stale_threshold=threshold,
     )
 
-    results = provider.get_stale_requests(cutoff)
+    results = provider.fetch_open_merge_requests()
+    plan = build_report_plan(
+        results, reference_time_utc=cutoff, stale_threshold_days=threshold
+    )
 
-    assert len(results) == expected_count
+    assert len(results) == 4
+    assert plan.total_qualifying == expected_count
     assert get.call_args_list[0].kwargs["params"]["state"] == "opened"

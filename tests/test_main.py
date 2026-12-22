@@ -6,6 +6,7 @@ import sys
 from pathlib import Path
 import git_nudge.main as main_module
 from git_nudge.main import validate_config
+from git_nudge.providers.base import MergeRequest, MergeRequestId
 
 
 def test_validate_config_exits_on_missing_env(mocker):
@@ -107,14 +108,21 @@ import os
 import requests
 from unittest.mock import patch
 from git_nudge import main
-from git_nudge.providers.base import StaleRequest
+from git_nudge.providers.base import MergeRequest, MergeRequestId
 
 class Provider:
     def __init__(self, **kwargs):
         pass
 
-    def get_stale_requests(self, scan_cutoff=None):
-        return [StaleRequest("Example", "https://gitlab.invalid/project/-/merge_requests/1", datetime.datetime(2026, 1, 1, tzinfo=datetime.UTC), "bot", [])]
+    def fetch_open_merge_requests(self):
+        return [MergeRequest(
+            MergeRequestId("https://gitlab.invalid", 123, 1),
+            "Example",
+            "https://gitlab.invalid/project/-/merge_requests/1",
+            datetime.datetime(2026, 1, 1, tzinfo=datetime.UTC),
+            "bot",
+            (),
+        )]
 
 class Response:
     status_code = int(os.environ["HTTP_STATUS"])
@@ -172,13 +180,22 @@ with patch.object(main, "load_dotenv"), patch.object(main, "GitLabProvider", Pro
     assert exception_secret not in output
 
 
-def test_main_passes_one_scan_cutoff_to_provider_and_notifier(mocker):
+def test_main_builds_one_plan_from_one_reference_time_and_delivers_same_plan(mocker):
     cutoff = datetime.datetime(2026, 3, 10, 12, 0, tzinfo=datetime.UTC)
     datetime_module = mocker.Mock()
     datetime_module.UTC = datetime.UTC
     datetime_module.datetime.now.return_value = cutoff
     provider = mocker.Mock()
-    provider.get_stale_requests.return_value = [object()]
+    provider.fetch_open_merge_requests.return_value = [
+        MergeRequest(
+            MergeRequestId("https://gitlab.invalid", 123, 1),
+            "Synthetic request",
+            "https://gitlab.invalid/project/-/merge_requests/1",
+            datetime.datetime(2026, 3, 1, tzinfo=datetime.UTC),
+            "reviewer",
+            (),
+        )
+    ]
     notifier = mocker.Mock()
 
     mocker.patch("git_nudge.main.load_dotenv")
@@ -195,10 +212,20 @@ def test_main_passes_one_scan_cutoff_to_provider_and_notifier(mocker):
     mocker.patch("git_nudge.main.datetime", datetime_module)
     mocker.patch("git_nudge.main.GitLabProvider", return_value=provider)
     mocker.patch("git_nudge.main.SlackNotifier", return_value=notifier)
+    planner = mocker.spy(main_module, "build_report_plan")
 
     main_module.main()
 
-    provider.get_stale_requests.assert_called_once_with(cutoff)
-    notifier.send_notifications.assert_called_once_with(
-        2, 5, provider.get_stale_requests.return_value, cutoff
+    provider.fetch_open_merge_requests.assert_called_once_with()
+    datetime_module.datetime.now.assert_called_once_with(datetime.UTC)
+    notifier.send_notifications.assert_called_once()
+    plan = notifier.send_notifications.call_args.args[0]
+    planner.assert_called_once_with(
+        provider.fetch_open_merge_requests.return_value,
+        reference_time_utc=cutoff,
+        stale_threshold_days=2,
+        display_limit=5,
     )
+    assert plan is planner.spy_return
+    assert plan.reference_time_utc == cutoff
+    assert plan.cutoff_utc == cutoff - datetime.timedelta(days=2)
