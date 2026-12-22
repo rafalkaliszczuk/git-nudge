@@ -125,27 +125,28 @@ def test_installed_command_uses_numeric_environment_settings(
         """
 import datetime
 import git_nudge.main as app
-from git_nudge.providers.base import StaleRequest
+from git_nudge.providers.base import MergeRequest, MergeRequestId
 
 class Provider:
-    def __init__(self, token, api_url, project_id, stale_threshold):
+    def __init__(self, token, api_url, project_id):
         pass
 
-    def get_stale_requests(self, scan_cutoff=None):
-        return [StaleRequest(
+    def fetch_open_merge_requests(self):
+        return [MergeRequest(
+            MergeRequestId("https://gitlab.invalid", 123, 1),
             "Synthetic request",
             "https://gitlab.invalid/project/-/merge_requests/1",
-            datetime.datetime.now(datetime.UTC),
+            datetime.datetime(2020, 1, 1, tzinfo=datetime.UTC),
             "synthetic-author",
-            [],
+            (),
         )]
 
 class Notifier:
     def __init__(self, webhook_url):
         pass
 
-    def send_notifications(self, stale_threshold, requests_display_limit, requests, scan_cutoff):
-        print(f"SETTINGS:{stale_threshold}:{requests_display_limit}")
+    def send_notifications(self, plan):
+        print(f"SETTINGS:{plan.stale_threshold_days}:{plan.display_limit}")
 
 app.GitLabProvider = Provider
 app.SlackNotifier = Notifier

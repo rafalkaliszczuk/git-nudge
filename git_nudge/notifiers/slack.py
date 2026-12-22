@@ -1,10 +1,8 @@
 import requests
 import logging
-import datetime
-from typing import List, Dict, Any, Optional
-from git_nudge.providers.base import StaleRequest
+from typing import List, Dict, Any
 from git_nudge.notifiers.base import BaseNotifier
-from datetime import timedelta
+from git_nudge.reporting import ReportPlan
 
 logger = logging.getLogger(__name__)
 
@@ -13,32 +11,18 @@ class SlackDeliveryError(Exception):
     """A Slack delivery failure with diagnostics safe to log."""
 
 
-def _as_utc(value: datetime.datetime) -> datetime.datetime:
-    if value.tzinfo is None:
-        return value.replace(tzinfo=datetime.UTC)
-    return value.astimezone(datetime.UTC)
-
-
 class SlackNotifier(BaseNotifier):
     def __init__(self, webhook_url: str):
         self.webhook_url = webhook_url
         self.request_timeout = 10
         self.repo_url = "https://github.com/rafalkaliszczuk/git-nudge"
 
-    def send_notifications(
-        self,
-        stale_threshold: int,
-        requests_display_limit: int,
-        stale_requests: List[StaleRequest],
-        scan_cutoff: Optional[datetime.datetime] = None,
-    ) -> None:
-        if not stale_requests:
+    def send_notifications(self, plan: ReportPlan) -> None:
+        if not plan.total_qualifying:
             logger.info("No stale MRs found. Skipping.")
             return
 
-        blocks = self._prepare_blocks(
-            stale_threshold, requests_display_limit, stale_requests, scan_cutoff
-        )
+        blocks = self._prepare_blocks(plan)
 
         try:
             response = requests.post(
@@ -62,26 +46,17 @@ class SlackNotifier(BaseNotifier):
 
         logger.info("Slack notification sent successfully.")
 
-    def _prepare_blocks(
-        self,
-        stale_threshold: int,
-        requests_display_limit: int,
-        stale_requests: List[StaleRequest],
-        scan_cutoff: Optional[datetime.datetime] = None,
-    ) -> List[Dict[str, Any]]:
-        total_count = len(stale_requests)
-
-        sorted_requests = sorted(stale_requests, key=lambda x: _as_utc(x.updated_at))
-        display_limit = min(max(requests_display_limit, 0), 24)
-        stale_requests_to_display = sorted_requests[:display_limit]
-        hidden_count = total_count - len(stale_requests_to_display)
-
-        cutoff = _as_utc(scan_cutoff or datetime.datetime.now(datetime.UTC))
-        stale_date = (cutoff - timedelta(days=stale_threshold)).strftime("%Y-%m-%d")
-        base_url = "/".join(stale_requests[0].url.split("/")[:-1])
+    def _prepare_blocks(self, plan: ReportPlan) -> List[Dict[str, Any]]:
+        total_count = plan.total_qualifying
+        hidden_count = plan.hidden_count
+        requests_to_display = plan.displayed
+        all_qualifying = plan.displayed + tuple(item.request for item in plan.hidden)
+        threshold = plan.stale_threshold_days
+        stale_date = plan.cutoff_utc.strftime("%Y-%m-%d")
+        base_url = "/".join(all_qualifying[0].url.split("/")[:-1])
         noun = "request" if total_count == 1 else "requests"
         pronoun = "it" if total_count == 1 else "them"
-        if stale_threshold == 0:
+        if threshold == 0:
             all_mrs_url = f"{base_url}?state=opened"
             all_mrs_link_text = "Browse all open MRs in GitLab"
             header = f"found {total_count} open {noun}"
@@ -90,7 +65,7 @@ class SlackNotifier(BaseNotifier):
             all_mrs_link_text = f"Browse open MRs updated before {stale_date} in GitLab"
             header = (
                 f"found {total_count} stale {noun} with no updates for "
-                f"{stale_threshold}+ days"
+                f"{threshold}+ days"
             )
 
         blocks: List[Dict[str, Any]] = [
@@ -106,9 +81,9 @@ class SlackNotifier(BaseNotifier):
             },
         ]
 
-        for index, req in enumerate(stale_requests_to_display):
+        for index, req in enumerate(requests_to_display):
             assignees = ", ".join(req.assignees) if req.assignees else "None"
-            updated_at = _as_utc(req.updated_at)
+            updated_at = req.updated_at_utc
             formatted_date = updated_at.strftime("%Y-%m-%d %H:%M UTC")
 
             # Escape special characters for Slack mrkdwn
@@ -132,7 +107,7 @@ class SlackNotifier(BaseNotifier):
                     ],
                 }
             )
-            if index < len(stale_requests_to_display) - 1:
+            if index < len(requests_to_display) - 1:
                 blocks.append({"type": "divider"})
 
         if hidden_count:
