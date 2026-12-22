@@ -90,6 +90,14 @@ def installed_distribution(tmp_path_factory):
     ("mode", "arguments", "return_code", "get_count", "post_count", "message"),
     [
         (
+            "demo",
+            ["demo"],
+            0,
+            0,
+            0,
+            "GitNudge demo",
+        ),
+        (
             "empty",
             [],
             0,

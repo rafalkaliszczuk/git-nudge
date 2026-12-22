@@ -22,7 +22,7 @@ class SlackNotifier(BaseNotifier):
             logger.info("No stale MRs found. Skipping.")
             return
 
-        blocks = self._prepare_blocks(plan)
+        blocks = self.format_report(plan)
 
         try:
             response = requests.post(
@@ -138,3 +138,7 @@ class SlackNotifier(BaseNotifier):
         )
 
         return blocks
+
+    def format_report(self, plan: ReportPlan) -> List[Dict[str, Any]]:
+        """Return the same blocks sent to Slack without delivering them."""
+        return self._prepare_blocks(plan)

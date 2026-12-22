@@ -43,6 +43,14 @@ git-nudge --help
 git-nudge --version
 ```
 
+Evaluate a sample report without connecting to GitLab or Slack:
+
+```bash
+git-nudge demo
+```
+
+The demo uses bundled synthetic merge requests and a fixed reference time. It prints the same report formatting used for Slack delivery, then explains why each sample request is included or considered recent. It does not load `.env` files or make network requests, even when delivery credentials are present in the environment.
+
 The scheduled report still runs when `git-nudge` is invoked without arguments. Unknown options are rejected with usage information before delivery settings are loaded.
 
 Before changing a scheduled deployment, follow the [operator release candidate validation guide](docs/operator-release-validation.md) to pin a revision, inspect its CI, verify clean installs, and record rollback inputs.

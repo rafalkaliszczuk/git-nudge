@@ -20,6 +20,11 @@ def _build_parser():
         description="Notify your team about stale GitLab merge requests."
     )
     parser.add_argument(
+        "command",
+        nargs="?",
+        help="run the offline demo with bundled synthetic data",
+    )
+    parser.add_argument(
         "--version",
         action="version",
         version=f"%(prog)s {version('git-nudge')}",
@@ -64,7 +69,17 @@ def validate_config() -> tuple[int, int]:
 
 
 def main():
-    _build_parser().parse_args()
+    parser = _build_parser()
+    args = parser.parse_args()
+
+    if args.command not in (None, "demo"):
+        parser.error(f"unrecognized arguments: {args.command}")
+
+    if args.command == "demo":
+        from git_nudge.demo import run_demo
+
+        run_demo()
+        return
 
     load_dotenv()
     stale_threshold, requests_display_limit = validate_config()
