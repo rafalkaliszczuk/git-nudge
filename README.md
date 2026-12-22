@@ -51,7 +51,16 @@ git-nudge demo
 
 The demo uses bundled synthetic merge requests and a fixed reference time. It prints the same report formatting used for Slack delivery, then explains why each sample request is included or considered recent. It does not load `.env` files or make network requests, even when delivery credentials are present in the environment.
 
-The scheduled report still runs when `git-nudge` is invoked without arguments. Unknown options are rejected with usage information before delivery settings are loaded.
+Preview which merge requests a scan would include without sending a Slack notification:
+
+```bash
+git-nudge --dry-run
+git-nudge scan --dry-run
+```
+
+Dry-run requires `GITLAB_TOKEN` and `GITLAB_PROJECT_ID`, but not `SLACK_WEBHOOK_URL`. It prints the project and merge request identifiers, UTC cutoff, selection order, totals, and inclusion, exclusion, or display-limit reasons. It omits merge request titles, usernames, credentials, and webhook URLs. The preview uses the same scan and report plan as delivery.
+
+The scheduled report still runs when `git-nudge` or `git-nudge scan` is invoked without `--dry-run`. Unknown options and subcommands are rejected with usage information before delivery settings are loaded. The demo remains offline and does not load delivery settings.
 
 Before changing a scheduled deployment, follow the [operator release candidate validation guide](docs/operator-release-validation.md) to pin a revision, inspect its CI, verify clean installs, and record rollback inputs.
 

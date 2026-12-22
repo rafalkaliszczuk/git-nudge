@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Added `scan --dry-run` and `--dry-run` previews that show GitLab scan selection without posting to Slack.
+
 ### Changed
 - Added an operator guide for validating pinned release candidates, interpreting CLI and delivery outcomes, handling scheduler retry risks, and preparing rollback.
 

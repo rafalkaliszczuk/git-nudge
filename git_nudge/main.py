@@ -22,7 +22,12 @@ def _build_parser():
     parser.add_argument(
         "command",
         nargs="?",
-        help="run the offline demo with bundled synthetic data",
+        help="scan the configured project or run the offline synthetic demo",
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="preview the scan without sending a Slack notification",
     )
     parser.add_argument(
         "--version",
@@ -32,9 +37,11 @@ def _build_parser():
     return parser
 
 
-def validate_config() -> tuple[int, int]:
+def validate_config(*, require_slack: bool = True) -> tuple[int, int]:
     """Validate required settings and return the numeric reminder settings."""
-    required_vars = ["GITLAB_TOKEN", "GITLAB_PROJECT_ID", "SLACK_WEBHOOK_URL"]
+    required_vars = ["GITLAB_TOKEN", "GITLAB_PROJECT_ID"]
+    if require_slack:
+        required_vars.append("SLACK_WEBHOOK_URL")
     missing = [var for var in required_vars if not os.getenv(var, "").strip()]
     if missing:
         logger.error(f"Missing required environment variables: {', '.join(missing)}")
@@ -68,21 +75,71 @@ def validate_config() -> tuple[int, int]:
     )
 
 
+def _print_dry_run(project_id: str, plan) -> None:
+    """Print a safe preview containing identifiers and selection reasons only."""
+    cutoff = plan.cutoff_utc.isoformat().replace("+00:00", "Z")
+    print(f"Project: {project_id}")
+    print(f"Cutoff (UTC): {cutoff}")
+    print("Order: oldest update first; ties by project ID and MR IID")
+    print(
+        "Totals: "
+        f"scanned={plan.total_candidates}, "
+        f"included={plan.total_qualifying}, "
+        f"displayed={plan.displayed_count}, "
+        f"truncated={plan.hidden_count}, "
+        f"excluded={plan.excluded_count}"
+    )
+    print(f"Display limit: {plan.display_limit}")
+
+    displayed_ids = {request.id for request in plan.displayed}
+    hidden_ids = {item.request.id for item in plan.hidden}
+    ordered_requests = (
+        plan.displayed
+        + tuple(item.request for item in plan.hidden)
+        + tuple(item.request for item in plan.excluded)
+    )
+    for position, request in enumerate(ordered_requests, start=1):
+        identity = f"project {request.id.project_id}, MR !{request.id.iid}"
+        if request.id in displayed_ids:
+            if plan.stale_threshold_days == 0:
+                reason = "threshold is 0; all open MRs qualify"
+            else:
+                reason = "updated at or before cutoff"
+            updated_at = request.updated_at_utc.isoformat().replace("+00:00", "Z")
+            print(
+                f"#{position} Included: {identity} "
+                f"(updated {updated_at}; reason: {reason})"
+            )
+        elif request.id in hidden_ids:
+            if plan.stale_threshold_days == 0:
+                eligibility = "threshold is 0; all open MRs qualify"
+            else:
+                eligibility = "updated at or before cutoff"
+            print(
+                f"#{position} Truncated: {identity} "
+                f"(eligible: {eligibility}; reason: display limit)"
+            )
+        else:
+            print(f"#{position} Excluded: {identity} (reason: updated after cutoff)")
+
+
 def main():
     parser = _build_parser()
-    args = parser.parse_args()
+    arguments = parser.parse_args()
 
-    if args.command not in (None, "demo"):
-        parser.error(f"unrecognized arguments: {args.command}")
+    if arguments.command not in (None, "scan", "demo"):
+        parser.error(f"unrecognized arguments: {arguments.command}")
 
-    if args.command == "demo":
+    if arguments.command == "demo":
         from git_nudge.demo import run_demo
 
         run_demo()
         return
 
     load_dotenv()
-    stale_threshold, requests_display_limit = validate_config()
+    stale_threshold, requests_display_limit = validate_config(
+        require_slack=not arguments.dry_run
+    )
 
     token = os.getenv("GITLAB_TOKEN")
     project_id = os.getenv("GITLAB_PROJECT_ID")
@@ -117,6 +174,11 @@ def main():
         except ReportPlanError as error:
             logger.error("Report planning failed: %s", error)
             sys.exit(1)
+
+        if arguments.dry_run:
+            _print_dry_run(project_id, plan)
+            return
+
         logger.info("Found %s stale requests.", plan.total_qualifying)
 
         if not plan.total_qualifying:
