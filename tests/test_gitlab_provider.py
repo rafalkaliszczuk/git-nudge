@@ -76,6 +76,27 @@ def test_fetch_normalizes_offsets_and_uses_stable_identity(mocker):
     )
 
 
+def test_fetch_marks_api_and_title_drafts(mocker):
+    api_draft = _merge_request(1)
+    api_draft["draft"] = True
+    legacy_draft = _merge_request(2)
+    legacy_draft["work_in_progress"] = True
+    title_draft = _merge_request(3)
+    title_draft["title"] = "WIP: follow up synthetic example"
+    get = mocker.patch(
+        "git_nudge.providers.gitlab.requests.get",
+        side_effect=[
+            _response(mocker, [api_draft, legacy_draft, title_draft]),
+            _response(mocker, []),
+        ],
+    )
+
+    results = GitLabProvider("token", "url", "42").fetch_open_merge_requests()
+
+    assert [request.is_draft for request in results] == [True, True, True]
+    assert get.call_count == 2
+
+
 def test_fetch_paginates_without_reordering(mocker):
     get = mocker.patch(
         "git_nudge.providers.gitlab.requests.get",
@@ -172,6 +193,9 @@ def test_fetch_rejects_malformed_json(mocker):
         {"updated_at": "2026-12-21T12:00:00"},
         {"author": None},
         {"assignees": None},
+        {"draft": "yes"},
+        {"draft": None},
+        {"work_in_progress": 1},
     ],
 )
 def test_fetch_rejects_malformed_merge_request(mocker, change):

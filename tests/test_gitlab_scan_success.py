@@ -78,6 +78,43 @@ def test_101_item_gitlab_scan_completes_and_posts_once(mocker, monkeypatch):
     assert plan.hidden_count == 96
 
 
+def test_overlapping_pages_are_deduplicated_before_age_filter(mocker):
+    older_copy = _merge_request(7)
+    older_copy["title"] = "Older synthetic page copy"
+    older_copy["updated_at"] = "2026-03-01T12:00:00Z"
+    newer_copy = _merge_request(7)
+    newer_copy["title"] = "Newer synthetic page copy"
+    newer_copy["updated_at"] = "2026-03-09T12:00:00Z"
+    get = mocker.patch(
+        "git_nudge.providers.gitlab.requests.get",
+        side_effect=[
+            _response(mocker, [older_copy]),
+            _response(mocker, [newer_copy]),
+            _response(mocker, []),
+        ],
+    )
+
+    candidates = GitLabProvider(
+        token="synthetic-token",
+        api_url="https://gitlab.invalid/api/v4",
+        project_id="42",
+    ).fetch_open_merge_requests()
+    plan = build_report_plan(
+        candidates,
+        reference_time_utc=datetime.datetime(2026, 3, 10, 12, 0, tzinfo=datetime.UTC),
+        stale_threshold_days=2,
+    )
+
+    assert len(candidates) == 2
+    assert [call.kwargs["params"]["page"] for call in get.call_args_list] == [1, 2, 3]
+    assert plan.total_candidates == 1
+    assert plan.total_qualifying == 0
+    assert plan.displayed == ()
+    assert [item.request.title for item in plan.excluded] == [
+        "Newer synthetic page copy"
+    ]
+
+
 @pytest.mark.parametrize(
     ("threshold", "expected_count"),
     [(0, 4), (1, 2), (2, 1)],

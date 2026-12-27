@@ -46,6 +46,7 @@ class ReportPlan:
     displayed: tuple[MergeRequest, ...]
     hidden: tuple[HiddenMergeRequest, ...]
     excluded: tuple[ExcludedMergeRequest, ...]
+    skipped_drafts: tuple[MergeRequest, ...] = ()
 
     @property
     def displayed_count(self) -> int:
@@ -58,6 +59,14 @@ class ReportPlan:
     @property
     def excluded_count(self) -> int:
         return len(self.excluded)
+
+    @property
+    def skipped_drafts_count(self) -> int:
+        return len(self.skipped_drafts)
+
+    @property
+    def overflow_count(self) -> int:
+        return self.hidden_count
 
 
 def build_report_plan(
@@ -87,13 +96,16 @@ def build_report_plan(
     for candidate in candidates:
         request = _normalize_request(candidate)
         existing = unique.get(request.id)
-        if existing is not None and existing != request:
+        if existing is None or request.updated_at_utc > existing.updated_at_utc:
+            unique[request.id] = request
+        elif request.updated_at_utc == existing.updated_at_utc and existing != request:
             raise ReportPlanError(
-                "The scan contains conflicting duplicate merge requests."
+                "The scan contains conflicting duplicate merge requests with the same update time."
             )
-        unique[request.id] = request
 
-    ordered = sorted(unique.values(), key=_display_order)
+    skipped_drafts = tuple(request for request in unique.values() if request.is_draft)
+    active_requests = [request for request in unique.values() if not request.is_draft]
+    ordered = sorted(active_requests, key=_display_order)
     if stale_threshold_days == 0:
         qualifying = ordered
         excluded: list[ExcludedMergeRequest] = []
@@ -119,11 +131,12 @@ def build_report_plan(
         cutoff_utc=cutoff,
         stale_threshold_days=stale_threshold_days,
         display_limit=effective_limit,
-        total_candidates=len(ordered),
+        total_candidates=len(unique),
         total_qualifying=len(qualifying),
         displayed=displayed,
         hidden=hidden,
         excluded=tuple(excluded),
+        skipped_drafts=tuple(sorted(skipped_drafts, key=_display_order)),
     )
 
 
@@ -165,6 +178,7 @@ def _normalize_request(request: MergeRequest) -> MergeRequest:
             not isinstance(assignee, str) or not assignee
             for assignee in request.assignees
         )
+        or not isinstance(request.is_draft, bool)
     ):
         raise ReportPlanError("The scan contains an invalid merge request.")
     updated_at = _as_utc(request.updated_at_utc, "merge request update time")

@@ -23,6 +23,7 @@ class MergeRequest:
     updated_at_utc: datetime.datetime
     author: str
     assignees: tuple[str, ...]
+    is_draft: bool = False
 
 
 class BaseProvider(ABC):
