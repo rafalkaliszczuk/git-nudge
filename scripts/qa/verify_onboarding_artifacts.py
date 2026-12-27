@@ -475,8 +475,11 @@ def main() -> int:
     )
     args = parser.parse_args()
 
-    build_versions = build_requirements()
-    source_sha = resolve_sha(args.sha)
+    try:
+        source_sha = resolve_sha(args.sha)
+        build_versions = build_requirements()
+    except (RuntimeError, ValueError) as error:
+        parser.error(str(error))
     temp_root = Path(tempfile.mkdtemp(prefix="git-nudge-onboarding-")).resolve()
     keep_artifacts = args.keep_artifacts
     try:
@@ -594,8 +597,12 @@ def main() -> int:
             "source_version": expected_version,
             "source_date_epoch": int(source_date_epoch),
             "build_tools": build_versions,
-            "network_policy": "No index access; installed demo blocks Python socket connect/connect_ex; all scan calls are synthetic fakes.",
+            "network_policy": "Artifact build/install uses no package index; the demo harness blocks Python socket connect/connect_ex; all scan calls are synthetic fakes; use Docker --network none for a full network-isolated container check.",
             "artifacts": results,
+            "schedule_upgrade_notes": [
+                "Record the existing schedule's immutable image digest or package version before an upgrade; do not use mutable latest as the rollback reference.",
+                "After a delivery rejection or timeout, inspect channel history and scheduler attempts before retrying; GitNudge has no idempotency ledger, so a scheduler retry may duplicate a message.",
+            ],
             "limitations": [
                 "Docker demo with --network none is checked separately from this Python artifact harness.",
                 "GitHub Actions status is recorded separately from this local artifact run.",
