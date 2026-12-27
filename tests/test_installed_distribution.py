@@ -39,6 +39,7 @@ def installed_distribution(tmp_path_factory):
             "pip",
             "wheel",
             "--disable-pip-version-check",
+            "--no-build-isolation",
             "--no-deps",
             "--wheel-dir",
             str(wheel_directory),

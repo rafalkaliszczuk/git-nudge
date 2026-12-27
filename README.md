@@ -5,156 +5,146 @@
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
 [![Docker Image](https://img.shields.io/badge/docker-rkali77/git--nudge-blue.svg)](https://hub.docker.com/r/rkali77/git-nudge)
 
-**git-nudge** is a lightweight, modular automation tool designed to remind your team about inactive Merge Requests (MRs) or Pull Requests (PRs). It sends clean, actionable reports to your communication channels (like Slack), ensuring no code review is left behind.
+**git-nudge** scans open merge requests in one configured GitLab project and can send a formatted Slack reminder for requests that have not been updated within a chosen number of days. The scan is read-only. Slack delivery is a separate command.
 
----
+## First run: offline demo
 
-## ✨ Features
-
-- 🦊 **GitLab Support**: Fetch stale Merge Requests from any project.
-- 🐙 **GitHub Support**: Coming soon! 🚀
-- 💬 **Slack Integration**: Beautifully formatted Slack blocks with author and assignee info.
-- 🕒 **Smart Filtering**: Only notify about requests inactive for a specific number of days.
-- 📦 **Docker Ready**: Run it anywhere without Python dependency.
-- 🛠️ **Modular Architecture**: Easy to add new providers or notifiers (Discord, Teams).
-
----
-
-## 🚀 Quick Start
-
-### Docker (Recommended)
-Run it immediately using Docker (replace with your variables or use `.env` file):
-
-```bash
-docker run --env-file .env rkali77/git-nudge:latest
-```
-
-### Manual Installation
-```bash
-pip install git+https://github.com/rafalkaliszczuk/git-nudge.git
-git-nudge
-```
-
-### Command-Line Options
-Inspect the command without loading delivery settings:
-
-```bash
-git-nudge --help
-git-nudge --version
-```
-
-Evaluate a sample report without connecting to GitLab or Slack:
+Run the bundled example before configuring any service:
 
 ```bash
 git-nudge demo
 ```
 
-The demo uses bundled synthetic merge requests and a fixed reference time. It prints the same report formatting used for Slack delivery, then explains why each sample request is included or considered recent. It does not load `.env` files or make network requests, even when delivery credentials are present in the environment.
+The demo uses three synthetic merge requests and a fixed reference time. It does not read `.env`, contact GitLab, or post to Slack, even when credentials are already set. Its output uses the same report formatter as Slack delivery. A shortened sample result is:
 
-Preview which merge requests a scan would include without sending a Slack notification:
+```text
+GitNudge demo — bundled synthetic data; no API or Slack delivery
+Reference time: 2026-03-10T12:00:00+00:00
+Stale cutoff: 2026-03-08T12:00:00+00:00
+
+⏳ *GitNudge* found 2 stale requests with no updates for 2+ days.
+Add deterministic invoice export
+Document the quarterly close checklist
+
+INCLUDED — Add deterministic invoice export: ... on or before the 2-day cutoff.
+INCLUDED — Document the quarterly close checklist: ... on or before the 2-day cutoff.
+RECENT — Improve payment retry handling: ... after the 2-day cutoff.
+```
+
+### Preview one GitLab project without delivery
+
+`git-nudge scan --dry-run` reads open merge requests and prints IDs, totals, and selection reasons. It does not need a Slack webhook and never sends a Slack request. For this step, set:
+
+- `GITLAB_TOKEN`: a GitLab access token with `read_api` scope and permission to read the project.
+- `GITLAB_PROJECT_ID`: the project ID to scan.
+- `GITLAB_API_URL`: optional API base URL; defaults to `https://gitlab.com/api/v4`. For GitLab Self-Managed, use a URL such as `https://gitlab.example.com/api/v4`.
+- `STALE_THRESHOLD_DAYS` and `REQUESTS_DISPLAY_LIMIT`: optional integer settings; defaults are `2` and `5`.
+
+Start from the safe template, then put real values only in your ignored local `.env` file:
 
 ```bash
-git-nudge --dry-run
+cp .env.sample .env
+```
+
+Edit `.env` with the variables above, then preview:
+
+```bash
 git-nudge scan --dry-run
 ```
 
-Dry-run requires `GITLAB_TOKEN` and `GITLAB_PROJECT_ID`, but not `SLACK_WEBHOOK_URL`. It prints the project and merge request identifiers, UTC cutoff, selection order, totals, and inclusion, exclusion, or display-limit reasons. It omits merge request titles, usernames, credentials, and webhook URLs. The preview uses the same scan and report plan as delivery.
+`Totals: scanned=0, included=0` is a successful empty scan: GitLab returned no open merge requests. If `scanned` is positive but `included=0`, the requests were newer than the configured threshold; set `STALE_THRESHOLD_DAYS=0` to preview all open requests. A failed scan exits with status `1` and a sanitized message naming the page and failure phase or HTTP status. Check that the project ID belongs to the configured instance, the token can read it, the API URL ends in `/api/v4`, and the instance is reachable. A failed or incomplete scan does not send a partial report.
 
-The scheduled report still runs when `git-nudge` or `git-nudge scan` is invoked without `--dry-run`. Unknown options and subcommands are rejected with usage information before delivery settings are loaded. The demo remains offline and does not load delivery settings.
+### Explicitly deliver the report
 
-Before changing a scheduled deployment, follow the [operator release candidate validation guide](docs/operator-release-validation.md) to pin a revision, inspect its CI, verify clean installs, and record rollback inputs.
+Only run this after reviewing the dry-run result. Normal `scan` reads the same project and posts one report to Slack when at least one request qualifies:
 
----
+```bash
+git-nudge scan
+```
 
-## 🛠️ Configuration
+Delivery needs the two GitLab variables above plus `SLACK_WEBHOOK_URL`, an incoming Slack webhook URL. If the scan completes with no qualifying requests, GitNudge exits successfully without posting. `git-nudge` with no command has the same delivery behavior and is suitable for a scheduled job.
 
-Configure **git-nudge** using environment variables. You can use a `.env` file for local development.
+## Install with pip
 
-### Core Settings
-| Variable | Description | Default |
-| :--- | :--- | :--- |
-| `STALE_THRESHOLD_DAYS` | Minimum whole days of inactivity before a request is considered stale. `0` includes all open MRs eligible under the other filters; `1` requires at least one day. | `2` |
-| `REQUESTS_DISPLAY_LIMIT` | Number of requests to show in one notification (capped at 24 to stay within Slack's block limit) | `5` |
+The repository is the source of truth for installation; these instructions do not assume a PyPI release. Python 3.11 or newer and Git are required. The following installs the current `main` branch; use a reviewed full commit SHA after `@` when you need to repeat the exact same source revision.
 
-Both settings must be integers. `STALE_THRESHOLD_DAYS` must be zero or greater, and `REQUESTS_DISPLAY_LIMIT` must be at least one. Leaving either setting unset uses its default; setting it to a blank value is an error. GitNudge reports the setting name and exits before contacting GitLab or Slack when a setting is invalid.
+```bash
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install --upgrade pip
+python -m pip install "git+https://github.com/rafalkaliszczuk/git-nudge.git@main"
+git-nudge demo
+```
 
-For example, `STALE_THRESHOLD_DAYS=0` includes all open MRs returned by GitLab, while `STALE_THRESHOLD_DAYS=1` includes MRs with no updates for at least one day. With the default `STALE_THRESHOLD_DAYS=2`, MRs must have had no updates for at least two days. The default `REQUESTS_DISPLAY_LIMIT=5` shows up to five of the matching requests in a Slack notification.
+For Git Bash on Windows, activate with `.venv/Scripts/activate`. Installing needs Git and network access to the repository and Python package index, but no GitLab or Slack credentials. The offline demo also needs no credentials. For a live preview or delivery, create `.env` from `.env.sample` as shown above; the application loads `.env` from the current directory.
 
-### 🦊 GitLab Provider
-| Variable | Description | Example |
-| :--- | :--- | :--- |
-| `GITLAB_TOKEN` | Personal Access Token with `read_api` scope | `glpat-XXXXXXXX` |
-| `GITLAB_PROJECT_ID` | Your GitLab Project ID | `123456` |
-| `GITLAB_API_URL` | Custom GitLab instance URL (optional) | `https://gitlab.example.com/api/v4` |
+## Run the Docker image
 
-### 💬 Slack Notifier
-| Variable | Description | Example |
-| :--- | :--- | :--- |
-| `SLACK_WEBHOOK_URL` | Incoming Webhook URL | `https://hooks.slack.com/services/...` |
+The image entry point is `git-nudge`. Copy the sample to an ignored local env file and replace the placeholders before a scan:
 
----
+```bash
+cp .env.sample git-nudge.env
+```
 
-## 🤖 Deployment Examples
+The image accepts the same variables. A demo and read-only preview look like this:
 
-### GitLab CI/CD (Scheduled)
-Add this to your `.gitlab-ci.yml` to run the nudge every morning using the Docker image:
+```bash
+docker run --rm rkali77/git-nudge:latest demo
+docker run --rm --env-file ./git-nudge.env rkali77/git-nudge:latest scan --dry-run
+```
+
+After reviewing the preview, delivery is an explicit command:
+
+```bash
+docker run --rm --env-file ./git-nudge.env rkali77/git-nudge:latest scan
+```
+
+`latest` is mutable. For a repeatable container run, use an image digest you have verified, for example `rkali77/git-nudge@sha256:<verified-digest>`. Docker needs the image locally or must pull it; once the image is available, `demo` makes no GitLab or Slack requests.
+
+## Add a job to an existing GitLab pipeline
+
+Add `notify` to your existing `stages` list, or replace it with a stage your pipeline already uses. Add this job to the existing `.gitlab-ci.yml`:
 
 ```yaml
-stages:
-  - notify
-
 stale-mr-nudge:
   stage: notify
   image:
     name: rkali77/git-nudge:latest
     entrypoint: [""]
   script:
-    - git-nudge
+    - git-nudge scan
   rules:
-    - if: $CI_PIPELINE_SOURCE == "schedule"
-    - if: $CI_PIPELINE_SOURCE == "web"
+    - if: '$CI_PIPELINE_SOURCE == "schedule"'
+    - if: '$CI_PIPELINE_SOURCE == "web"'
 ```
 
-#### How to set up the Schedule in GitLab:
-1. Navigate to your project and go to **Build > Pipeline schedules**.
-2. Click **New schedule**.
-3. Enter the **Cron** schedule (e.g., `0 9 * * 1-5` for 9:00 AM every weekday).
-4. Select the **Target branch** (e.g., `main`).
-5. Click **Save pipeline schedule**.
-6. **Important**: Go to **Settings > CI/CD > Variables** and add all required variables (`GITLAB_TOKEN`, `SLACK_WEBHOOK_URL`, etc.) so the pipeline can access them.
+The schedule rule runs the job when a pipeline schedule starts a pipeline. Create or edit that schedule in **Build > Pipeline schedules** and choose its cron interval and target branch; GitNudge itself does not create schedules. The `web` rule runs the job when someone starts a pipeline with **Build > Pipelines > Run pipeline**. No pipeline schedule means no recurring run.
 
-For more details, see the official [GitLab Pipeline Schedules documentation](https://docs.gitlab.com/ee/ci/pipelines/schedules.html).
+In **Settings > CI/CD > Variables**, set `GITLAB_TOKEN` (a `read_api` token that can read the project), `GITLAB_PROJECT_ID`, and `SLACK_WEBHOOK_URL`. Set `GITLAB_API_URL` only for a non-default instance, and optionally set `STALE_THRESHOLD_DAYS` and `REQUESTS_DISPLAY_LIMIT`. Keep credentials in masked CI variables, not in YAML; if variables are protected, the schedule's target branch must also be protected.
 
----
+## Configuration
 
-## 🧪 Development & Testing
+`.env.sample` contains synthetic placeholders and is safe to copy. Never commit a filled-in `.env` or `git-nudge.env` file.
 
-We use [uv](https://github.com/astral-sh/uv) for fast, reliable dependency management.
+| Variable | Required for | Default | Description |
+| --- | --- | --- | --- |
+| `GITLAB_TOKEN` | Preview and delivery | — | Token with `read_api` access to the project. |
+| `GITLAB_PROJECT_ID` | Preview and delivery | — | One GitLab project to scan. |
+| `GITLAB_API_URL` | Neither | `https://gitlab.com/api/v4` | Optional API base URL for GitLab Self-Managed. |
+| `SLACK_WEBHOOK_URL` | Delivery only | — | Slack incoming webhook. Not used by `demo` or `scan --dry-run`. |
+| `STALE_THRESHOLD_DAYS` | Neither | `2` | Minimum whole days since last update; `0` includes every open request. |
+| `REQUESTS_DISPLAY_LIMIT` | Neither | `5` | Maximum requests shown in one Slack report; must be at least `1`. |
 
-```bash
-# Setup environment
-uv sync --extra dev
+Blank values and invalid integers for the numeric settings fail before any service request.
 
-# Run tests
-uv run pytest -v
+## Current support
 
-# Run linting/formatting
-uv run pre-commit run --all-files
-```
+GitNudge currently scans open merge requests from one GitLab project per run and can deliver a report to Slack through an incoming webhook. GitHub pull request scanning and other providers are not implemented. See [prepared package and container listing copy](docs/listing-copy.md) for matching external descriptions; those services are not edited by this repository guide.
 
----
+## Contributing
 
-## 🤝 Contributing
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the offline first-run check, clean environment setup, and full contributor checks.
 
-Contributions are welcome! Whether it's adding a new provider (GitHub, Bitbucket) or a new notifier (Teams, Discord), feel free to open a PR.
+## License
 
-1. Fork the repo.
-2. Create your feature branch (`git checkout -b feature/amazing-feature`).
-3. Commit your changes (`git commit -m 'Add some amazing feature'`).
-4. Push to the branch (`git push origin feature/amazing-feature`).
-5. Open a Pull Request.
-
----
-
-## 📄 License
 Distributed under the MIT License. See [LICENSE](LICENSE) for more information.
