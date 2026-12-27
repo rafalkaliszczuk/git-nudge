@@ -118,7 +118,7 @@ stale-mr-nudge:
     - if: '$CI_PIPELINE_SOURCE == "web"'
 ```
 
-The schedule rule runs the job when a pipeline schedule starts a pipeline. Create or edit that schedule in **Build > Pipeline schedules** and choose its cron interval and target branch; GitNudge itself does not create schedules. The `web` rule runs the job when someone starts a pipeline with **Build > Pipelines > Run pipeline**. No pipeline schedule means no recurring run.
+The schedule rule runs the job when a pipeline schedule starts a pipeline. Create or edit that schedule in **Build > Pipeline schedules** and choose its cron interval and target branch; GitNudge itself does not create schedules. The `web` rule runs the job when someone starts a pipeline with **Build > Pipelines > New pipeline**. No pipeline schedule means no recurring run.
 
 In **Settings > CI/CD > Variables**, set `GITLAB_TOKEN` (a `read_api` token that can read the project), `GITLAB_PROJECT_ID`, and `SLACK_WEBHOOK_URL`. Set `GITLAB_API_URL` only for a non-default instance, and optionally set `STALE_THRESHOLD_DAYS` and `REQUESTS_DISPLAY_LIMIT`. Keep credentials in masked CI variables, not in YAML; if variables are protected, the schedule's target branch must also be protected.
 
