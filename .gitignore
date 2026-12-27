@@ -34,6 +34,7 @@ uv.lock
 
 # Environments
 .env
+git-nudge.env
 .venv
 env/
 venv/

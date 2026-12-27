@@ -2,6 +2,21 @@
 
 First off, thank you for considering contributing to **git-nudge**!
 
+## Offline first-run check
+
+After installing the development dependencies, run the focused onboarding check:
+
+```bash
+python -m pytest -q \
+  tests/test_demo.py \
+  tests/test_cli_options.py \
+  tests/test_dry_run.py \
+  tests/test_installed_distribution.py \
+  tests/test_package_metadata.py
+```
+
+These tests use bundled synthetic merge requests and local HTTP fakes. The installed-distribution test builds a wheel from a temporary source copy, installs it into a fresh environment outside the checkout without using an index, and exercises the installed CLI from that clean directory. No GitLab token, Slack webhook, live workspace, or network request is needed. The test command itself remains offline when the development dependencies have already been installed.
+
 ## How Can I Contribute?
 
 ### Reporting Bugs
@@ -62,7 +77,7 @@ uv run git-nudge
 
 ## Modular Architecture
 
-If you want to add a new **Provider** (e.g., GitHub) or **Notifier** (e.g., Discord):
+If you want to add a provider or notifier:
 - **Providers**: Implement the `BaseProvider` class in `git_nudge/providers/`.
 - **Notifiers**: Implement the `BaseNotifier` class in `git_nudge/notifiers/`.
 
