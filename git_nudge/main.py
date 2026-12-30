@@ -86,8 +86,9 @@ def _print_dry_run(project_id: str, plan) -> None:
         f"scanned={plan.total_candidates}, "
         f"included={plan.total_qualifying}, "
         f"displayed={plan.displayed_count}, "
-        f"truncated={plan.hidden_count}, "
-        f"excluded={plan.excluded_count}"
+        f"skipped_drafts={plan.skipped_drafts_count}, "
+        f"overflow={plan.overflow_count}, "
+        f"excluded_recent={plan.excluded_count}"
     )
     print(f"Display limit: {plan.display_limit}")
 

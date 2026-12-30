@@ -68,8 +68,8 @@ def test_dry_run_posts_nothing_for_empty_and_failed_reads(
     else:
         app.main()
         assert (
-            "Totals: scanned=0, included=0, displayed=0, truncated=0, excluded=0"
-            in capsys.readouterr().out
+            "Totals: scanned=0, included=0, displayed=0, skipped_drafts=0, "
+            "overflow=0, excluded_recent=0" in capsys.readouterr().out
         )
 
     get.assert_called_once()
@@ -156,6 +156,7 @@ def test_dry_run_matches_the_delivery_plan_for_the_same_scan_input(monkeypatch, 
         f"scanned={plan.total_candidates}, "
         f"included={plan.total_qualifying}, "
         f"displayed={plan.displayed_count}, "
-        f"truncated={plan.hidden_count}, "
-        f"excluded={plan.excluded_count}"
+        f"skipped_drafts={plan.skipped_drafts_count}, "
+        f"overflow={plan.overflow_count}, "
+        f"excluded_recent={plan.excluded_count}"
     ) in preview
