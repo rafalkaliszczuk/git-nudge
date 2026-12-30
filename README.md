@@ -52,7 +52,11 @@ Edit `.env` with the variables above, then preview:
 git-nudge scan --dry-run
 ```
 
-`Totals: scanned=0, included=0` is a successful empty scan: GitLab returned no open merge requests. If `scanned` is positive but `included=0`, the requests were newer than the configured threshold; set `STALE_THRESHOLD_DAYS=0` to preview all open requests. A failed scan exits with status `1` and a sanitized message naming the page and failure phase or HTTP status. Check that the project ID belongs to the configured instance, the token can read it, the API URL ends in `/api/v4`, and the instance is reachable. A failed or incomplete scan does not send a partial report.
+GitNudge counts each unique merge request once, using the GitLab instance, project ID, and merge request IID as its identity. If overlapping pages return different copies, the most recently updated copy is used. Conflicting copies with the same update time fail the scan rather than producing an ambiguous report.
+
+Draft merge requests are skipped by default before age filtering and display limiting. GitLab's `draft` field and legacy `work_in_progress` field are recognized, as are titles beginning with `Draft:` or `WIP:`. The display limit applies only to non-draft requests, so old drafts cannot hide active requests. The current dry-run output format is unchanged and does not show separate draft-skip and overflow totals.
+
+`Totals: scanned=0, included=0` is a successful empty scan: GitLab returned no open merge requests. If `scanned` is positive but `included=0`, the requests may be newer than the configured threshold or may all be drafts. Set `STALE_THRESHOLD_DAYS=0` to preview all open non-draft requests; this does not include drafts. A failed scan exits with status `1` and a sanitized message naming the page and failure phase or HTTP status. Check that the project ID belongs to the configured instance, the token can read it, the API URL ends in `/api/v4`, and the instance is reachable. A failed or incomplete scan does not send a partial report.
 
 ### Explicitly deliver the report
 
@@ -132,7 +136,7 @@ In **Settings > CI/CD > Variables**, set `GITLAB_TOKEN` (a `read_api` token that
 | `GITLAB_PROJECT_ID` | Preview and delivery | — | One GitLab project to scan. |
 | `GITLAB_API_URL` | Neither | `https://gitlab.com/api/v4` | Optional API base URL for GitLab Self-Managed. |
 | `SLACK_WEBHOOK_URL` | Delivery only | — | Slack incoming webhook. Not used by `demo` or `scan --dry-run`. |
-| `STALE_THRESHOLD_DAYS` | Neither | `2` | Minimum whole days since last update; `0` includes every open request. |
+| `STALE_THRESHOLD_DAYS` | Neither | `2` | Minimum whole days since last update; `0` includes every open non-draft request. |
 | `REQUESTS_DISPLAY_LIMIT` | Neither | `5` | Maximum requests shown in one Slack report; must be at least `1`. |
 
 Blank values and invalid integers for the numeric settings fail before any service request.
