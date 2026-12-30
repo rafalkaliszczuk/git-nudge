@@ -120,7 +120,8 @@ def installed_distribution(tmp_path_factory):
             0,
             2,
             0,
-            "Totals: scanned=1, included=1, displayed=1, truncated=0, excluded=0",
+            "Totals: scanned=1, included=1, displayed=1, skipped_drafts=0, "
+            "overflow=0, excluded_recent=0",
         ),
         (
             "dry-run-no-webhook",
@@ -128,7 +129,8 @@ def installed_distribution(tmp_path_factory):
             0,
             2,
             0,
-            "Totals: scanned=1, included=1, displayed=1, truncated=0, excluded=0",
+            "Totals: scanned=1, included=1, displayed=1, skipped_drafts=0, "
+            "overflow=0, excluded_recent=0",
         ),
         (
             "dry-run-empty",
@@ -136,7 +138,8 @@ def installed_distribution(tmp_path_factory):
             0,
             1,
             0,
-            "Totals: scanned=0, included=0, displayed=0, truncated=0, excluded=0",
+            "Totals: scanned=0, included=0, displayed=0, skipped_drafts=0, "
+            "overflow=0, excluded_recent=0",
         ),
         (
             "dry-run-failed",

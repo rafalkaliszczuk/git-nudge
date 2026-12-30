@@ -21,6 +21,7 @@ def _request(
     *,
     instance="https://gitlab.invalid",
     title=None,
+    is_draft=False,
 ):
     if isinstance(updated_at, str):
         updated_at = datetime.datetime.fromisoformat(updated_at.replace("Z", "+00:00"))
@@ -31,6 +32,7 @@ def _request(
         updated_at_utc=updated_at,
         author="reviewer",
         assignees=("assignee",),
+        is_draft=is_draft,
     )
 
 
@@ -154,8 +156,105 @@ def test_identical_duplicate_is_collapsed_but_conflicting_duplicate_is_rejected(
         REFERENCE_TIME - datetime.timedelta(days=3),
         title="Different payload for the same stable ID",
     )
-    with pytest.raises(ReportPlanError, match="conflicting duplicate"):
+    with pytest.raises(ReportPlanError, match="same update time"):
         build_report_plan([request, conflicting], reference_time_utc=REFERENCE_TIME)
+
+
+def test_drafts_are_skipped_before_the_display_limit():
+    stale = REFERENCE_TIME - datetime.timedelta(days=3)
+    drafts = [
+        _request(iid, iid, stale, title=f"Draft: MR {iid}", is_draft=True)
+        for iid in range(1, 6)
+    ]
+    eligible = [_request(iid, iid, stale) for iid in range(6, 9)]
+
+    plan = build_report_plan(
+        drafts + eligible,
+        reference_time_utc=REFERENCE_TIME,
+        display_limit=5,
+    )
+
+    assert plan.total_candidates == 8
+    assert plan.total_qualifying == 3
+    assert [request.id.iid for request in plan.displayed] == [6, 7, 8]
+    assert plan.skipped_drafts_count == 5
+    assert plan.overflow_count == 0
+
+
+def test_all_draft_input_has_no_eligible_or_displayed_requests():
+    stale = REFERENCE_TIME - datetime.timedelta(days=3)
+    candidates = [
+        _request(iid, iid, stale, title=f"Draft: MR {iid}", is_draft=True)
+        for iid in range(1, 6)
+    ]
+
+    plan = build_report_plan(candidates, reference_time_utc=REFERENCE_TIME)
+
+    assert plan.total_candidates == 5
+    assert plan.total_qualifying == 0
+    assert plan.displayed == ()
+    assert plan.skipped_drafts_count == 5
+    assert plan.overflow_count == 0
+
+
+def test_overlapping_pages_keep_latest_duplicate_before_age_filter_in_any_order():
+    older = _request(
+        42,
+        7,
+        REFERENCE_TIME - datetime.timedelta(days=4),
+        title="Older page copy",
+    )
+    newer = _request(
+        42,
+        7,
+        REFERENCE_TIME - datetime.timedelta(hours=1),
+        title="Newer page copy",
+    )
+
+    for candidates in ([older, newer], [newer, older]):
+        plan = build_report_plan(candidates, reference_time_utc=REFERENCE_TIME)
+
+        assert plan.total_candidates == 1
+        assert plan.total_qualifying == 0
+        assert plan.displayed == ()
+        assert [item.request.title for item in plan.excluded] == ["Newer page copy"]
+
+
+def test_latest_stale_duplicate_wins_across_overlapping_page_order():
+    older = _request(
+        42,
+        7,
+        REFERENCE_TIME - datetime.timedelta(days=5),
+        title="Older page copy",
+    )
+    latest = _request(
+        42,
+        7,
+        REFERENCE_TIME - datetime.timedelta(days=4),
+        title="Latest page copy",
+    )
+
+    for candidates in ([older, latest], [latest, older]):
+        plan = build_report_plan(candidates, reference_time_utc=REFERENCE_TIME)
+
+        assert plan.total_candidates == 1
+        assert plan.total_qualifying == 1
+        assert [request.title for request in plan.displayed] == ["Latest page copy"]
+
+
+def test_duplicate_identity_includes_gitlab_instance_project_and_iid():
+    timestamp = REFERENCE_TIME - datetime.timedelta(days=3)
+    candidates = [
+        _request(42, 7, timestamp, instance="https://gitlab-one.invalid"),
+        _request(42, 7, timestamp, instance="https://gitlab-two.invalid"),
+        _request(84, 7, timestamp, instance="https://gitlab-one.invalid"),
+    ]
+
+    plan = build_report_plan(candidates, reference_time_utc=REFERENCE_TIME)
+
+    assert plan.total_candidates == 3
+    assert plan.total_qualifying == 3
+    assert plan.displayed_count == 3
 
 
 @pytest.mark.parametrize(

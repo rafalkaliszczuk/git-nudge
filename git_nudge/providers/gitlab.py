@@ -103,6 +103,8 @@ class GitLabProvider(BaseProvider):
         updated_at_value = merge_request.get("updated_at")
         author = merge_request.get("author")
         assignees = merge_request.get("assignees")
+        draft_value = merge_request.get("draft")
+        work_in_progress_value = merge_request.get("work_in_progress")
 
         if (
             not isinstance(project_id, int)
@@ -124,6 +126,12 @@ class GitLabProvider(BaseProvider):
         if not isinstance(author_username, str) or not author_username:
             raise ValueError
         if not isinstance(assignees, list):
+            raise ValueError
+        if "draft" in merge_request and not isinstance(draft_value, bool):
+            raise ValueError
+        if "work_in_progress" in merge_request and not isinstance(
+            work_in_progress_value, bool
+        ):
             raise ValueError
 
         try:
@@ -151,6 +159,11 @@ class GitLabProvider(BaseProvider):
             updated_at_utc=updated_at.astimezone(datetime.UTC),
             author=author_username,
             assignees=tuple(assignee_usernames),
+            is_draft=(
+                draft_value is True
+                or work_in_progress_value is True
+                or title.casefold().startswith(("draft:", "wip:"))
+            ),
         )
 
     def _instance_identity(self) -> str:

@@ -112,6 +112,16 @@ def fake_get(url, headers, params, timeout):
                 "author": {"username": "sample-author"},
                 "assignees": [],
             },
+            {
+                "project_id": 4242,
+                "iid": 104,
+                "title": "Draft: Synthetic request 104",
+                "web_url": "https://gitlab.example.invalid/samples/ledger/-/merge_requests/104",
+                "updated_at": "2018-01-03T00:00:00Z",
+                "draft": True,
+                "author": {"username": "sample-author"},
+                "assignees": [],
+            },
         ],
     )
 
@@ -215,7 +225,7 @@ def make_clean_environment(fake_dir: Path, run_dir: Path, mode: str) -> dict[str
         "GITLAB_API_URL": SYNTHETIC_GITLAB_URL,
         "GITLAB_PROJECT_ID": "4242",
         "GITLAB_TOKEN": SYNTHETIC_TOKEN,
-        "REQUESTS_DISPLAY_LIMIT": "5",
+        "REQUESTS_DISPLAY_LIMIT": "1",
         "SLACK_WEBHOOK_URL": SYNTHETIC_WEBHOOK,
         "SMOKE_MODE": mode,
         "STALE_THRESHOLD_DAYS": "2",
@@ -353,7 +363,7 @@ def check_installation(
         raise AssertionError(f"Preview posted to the fake receiver:\n{preview_output}")
     totals_match = re.search(
         r"Totals: scanned=(\d+), included=(\d+), displayed=(\d+), "
-        r"truncated=(\d+), excluded=(\d+)",
+        r"skipped_drafts=(\d+), overflow=(\d+), excluded_recent=(\d+)",
         preview_output,
     )
     if not totals_match:
@@ -367,7 +377,7 @@ def check_installation(
         int(value)
         for value in re.findall(r"Excluded: project 4242, MR !(\d+)", preview_output)
     ]
-    if totals != (3, 2, 2, 0, 1) or preview_ids != [103, 101] or excluded_ids != [102]:
+    if totals != (4, 2, 1, 1, 1, 1) or preview_ids != [103] or excluded_ids != [102]:
         raise AssertionError(
             f"Unexpected preview data: totals={totals}, included={preview_ids}, "
             f"excluded={excluded_ids}"
@@ -397,7 +407,7 @@ def check_installation(
     delivery_ids = [
         int(value) for value in re.findall(r"/merge_requests/(\d+)\|", payload_text)
     ]
-    if delivery_ids != preview_ids or totals[1:3] != (2, 2):
+    if delivery_ids != preview_ids or totals[1:3] != (2, 1):
         raise AssertionError(
             f"Preview/delivery mismatch: preview={preview_ids}, delivery={delivery_ids}, "
             f"included/displayed={totals[1:3]}"

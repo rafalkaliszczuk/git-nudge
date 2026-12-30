@@ -164,6 +164,16 @@ class Response:
                 "author": {"username": "SENSITIVE_AUTHOR"},
                 "assignees": [],
             },
+            {
+                "project_id": 12345,
+                "iid": 4,
+                "title": "Draft: SENSITIVE_MR_TITLE_FOUR",
+                "web_url": "https://gitlab.invalid/group/project/-/merge_requests/4",
+                "updated_at": "2019-01-01T00:00:00Z",
+                "draft": True,
+                "author": {"username": "SENSITIVE_AUTHOR"},
+                "assignees": [],
+            },
         ] if self.page == 1 else []
 
     def __init__(self, page):
@@ -189,9 +199,10 @@ requests.post = post
     assert "Cutoff (UTC): " in result.stdout
     assert "Order: oldest update first; ties by project ID and MR IID" in result.stdout
     assert (
-        "Totals: scanned=3, included=2, displayed=1, truncated=1, excluded=1"
-        in result.stdout
+        "Totals: scanned=4, included=2, displayed=1, skipped_drafts=1, "
+        "overflow=1, excluded_recent=1" in result.stdout
     )
+    assert result.stdout.count("Totals:") == 1
     assert (
         "#1 Included: project 12345, MR !1 "
         "(updated 2020-01-01T00:00:00Z; reason: updated at or before cutoff)"
@@ -213,6 +224,7 @@ requests.post = post
         "SENSITIVE_MR_TITLE_ONE",
         "SENSITIVE_MR_TITLE_TWO",
         "SENSITIVE_MR_TITLE_THREE",
+        "SENSITIVE_MR_TITLE_FOUR",
         "SENSITIVE_AUTHOR",
         "SENSITIVE_ASSIGNEE",
     ):
@@ -256,7 +268,8 @@ requests.post = post
 """
         expected_code = 0
         expected_message = (
-            "Totals: scanned=0, included=0, displayed=0, truncated=0, excluded=0"
+            "Totals: scanned=0, included=0, displayed=0, skipped_drafts=0, "
+            "overflow=0, excluded_recent=0"
         )
     else:
         http_stub = """
