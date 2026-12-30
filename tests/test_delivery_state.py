@@ -1,3 +1,4 @@
+import json
 import sqlite3
 import subprocess
 import sys
@@ -15,6 +16,7 @@ from git_nudge.delivery_state import (
     Resolution,
     WritePending,
 )
+from git_nudge.gitlab_events import GitLabEvent, normalize_webhook
 
 
 KEY = DeliveryKey("T1", "https://gitlab.example", 42, 7)
@@ -265,3 +267,66 @@ def test_invalid_attempt_never_reserves_a_thread(path):
         with pytest.raises(ValueError):
             store.reserve(KEY, channel, event, head_sha=sha)
     assert store.read(KEY) is None
+
+
+def test_normalized_gitlab_events_share_one_thread_across_retries(path):
+    instance = "https://gitlab.example/Team"
+    mr_id = "12345678-9abc-4def-8123-456789abcdef"
+    pipeline_id = "22222222-9abc-4def-8123-456789abcdef"
+
+    def receive(hook, payload, headers) -> GitLabEvent:
+        event = normalize_webhook(
+            {
+                "X-Gitlab-Token": "synthetic-token",
+                "X-Gitlab-Instance": "HTTPS://GitLab.example:443/Team/",
+                "X-Gitlab-Event": hook,
+                **headers,
+            },
+            json.dumps({"project": {"id": 42}, **payload}).encode(),
+            gitlab_instance=instance,
+            allowed_project_ids={42},
+            secret="synthetic-token",
+        )
+        assert isinstance(event, GitLabEvent)
+        return event
+
+    def reserve(event: GitLabEvent):
+        key = DeliveryKey("T1", event.gitlab_instance, event.project_id, event.mr_iid)
+        return DeliveryStore(path).reserve(
+            key, "C1", event.delivery_id, head_sha=event.head_sha
+        )
+
+    payload = {
+        "object_kind": "merge_request",
+        "object_attributes": {"id": 123, "iid": 7, "last_commit": {"id": "A" * 40}},
+    }
+    mr = receive("Merge Request Hook", payload, {"webhook-id": mr_id.upper()})
+    retry = receive("Merge Request Hook", payload, {"Idempotency-Key": mr_id})
+    pipeline = receive(
+        "Pipeline Hook",
+        {
+            "object_kind": "pipeline",
+            "object_attributes": {"iid": 99},
+            "merge_request": {"iid": 7, "target_project_id": 42},
+        },
+        {"webhook-id": pipeline_id},
+    )
+
+    key = DeliveryKey("T1", instance, 42, 7)
+    root = reserve(mr)
+    assert root.key == key
+    assert root.delivery_id == mr_id
+    assert root.head_sha == "a" * 40
+    with pytest.raises(WritePending):
+        reserve(retry)
+    DeliveryStore(path).reconcile(root, receipt(root, ROOT))
+    reply = reserve(retry)
+    assert reply.thread_ts == ROOT
+    DeliveryStore(path).reconcile(reply, receipt(reply, REPLY))
+
+    assert pipeline.head_sha is None
+    for event in (mr, retry, pipeline, pipeline):
+        assert reserve(event) is None
+    state = DeliveryStore(path).read(key)
+    assert (state.root_ts, state.first_reply_ts) == (ROOT, REPLY)
+    assert state.processed_ids == {mr_id, pipeline_id}
